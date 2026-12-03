@@ -1242,12 +1242,6 @@ class _SignInPageState extends State<SignInPage> {
           keyboardType: TextInputType.phone,
           decoration: const InputDecoration(labelText: 'Phone number', hintText: '+254712345678'),
         ),
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(color: const Color(0xFFF2F7F6), borderRadius: BorderRadius.circular(10)),
-          child: const Text('Pilot login: +254712345678 / PIN 1234 (or use a one-time code)', style: TextStyle(fontSize: 12, color: Color(0xFF3D5A60))),
-        ),
         if (_error != null) ...[
           const SizedBox(height: 10),
           Text(_error!, style: const TextStyle(color: Color(0xFFB3261E))),
@@ -1290,8 +1284,6 @@ class _SignInPageState extends State<SignInPage> {
             child: const Text("New to Uko? Create an account"),
           ),
         ),
-        const SizedBox(height: 18),
-        Text('API: $kApiBase', style: const TextStyle(fontSize: 11, color: Color(0xFF8A9DA2))),
       ],
     );
   }
@@ -1350,8 +1342,6 @@ class _SignInPageState extends State<SignInPage> {
             child: const Text('I already have an account — sign in'),
           ),
         ),
-        const SizedBox(height: 18),
-        Text('API: $kApiBase', style: const TextStyle(fontSize: 11, color: Color(0xFF8A9DA2))),
       ],
     );
   }
@@ -1365,15 +1355,6 @@ class _SignInPageState extends State<SignInPage> {
         const SizedBox(height: 6),
         Text('We sent a 6-digit code to ${_phone.text.trim()}.',
             style: const TextStyle(color: Color(0xFF5C7077))),
-        if (_devCode != null) ...[
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: const Color(0xFFFDF3E2), borderRadius: BorderRadius.circular(10)),
-            child: Text('Development code: $_devCode (debug builds only)',
-                style: const TextStyle(fontSize: 12, color: Color(0xFF6B4E16))),
-          ),
-        ],
         const SizedBox(height: 18),
         TextField(
           key: const Key('otp_field'),
@@ -1703,7 +1684,7 @@ class _BookingPageState extends State<BookingPage> {
                   const SizedBox(height: 18),
                   Text('Where to?', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
                   const SizedBox(height: 6),
-                  const Text('Boda only during the pilot. Price is fixed before you confirm.',
+                  const Text('Your price is fixed before you confirm.',
                       style: TextStyle(color: Color(0xFF5C7077))),
                   const SizedBox(height: 20),
                   TextField(
@@ -3181,7 +3162,7 @@ class _SafetyPageState extends State<SafetyPage> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('Your safety', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
                       const SizedBox(height: 6),
-                      const Text('Private response during the pilot: Uko? ops on-call and a private responder. Uko? does not dial 999.',
+                      const Text('Uko? ops are on call for every SOS, with a private responder on standby.',
                           style: TextStyle(color: Color(0xFF5C7077))),
                       if (_error != null) ...[
                         const SizedBox(height: 10),
@@ -3340,7 +3321,7 @@ class HomeScreen extends StatelessWidget {
                           if (value == 'signout') {
                             onSignOut();
                           } else if (value == 'report') {
-                            await reportClientError('rider', 'Pilot diagnostic sent from rider app', StackTrace.current, token: session.accessToken);
+                            await reportClientError('rider', 'Diagnostic sent', StackTrace.current, token: session.accessToken);
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Diagnostic sent to the Uko? team')));
                             }
@@ -3467,7 +3448,7 @@ class HomeScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 6),
                           Center(
-                            child: Text('Boda only during the pilot · Uko? does not call 999',
+                            child: Text('Boda rides · private safety response',
                                 style: TextStyle(fontSize: 10, color: Colors.grey.shade500)),
                           ),
                         ],
@@ -3634,7 +3615,7 @@ class _RideMapPainter extends CustomPainter {
     if (hero) {
       final textPainter = TextPainter(
         text: const TextSpan(
-          text: 'Thika · Boda pilot',
+          text: 'Thika · Boda',
           style: TextStyle(fontSize: 10, color: Color(0xFF7A918A), fontWeight: FontWeight.w600, letterSpacing: 0.4),
         ),
         textDirection: TextDirection.ltr,
@@ -3756,7 +3737,7 @@ class _TripsPageState extends State<TripsPage> {
             const Divider(height: 28),
             const Text('Rate your driver', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
             const SizedBox(height: 2),
-            Text(submitted ? 'Thanks for the feedback — it helps the pilot.' : 'Tap a star to rate this trip.',
+            Text(submitted ? 'Thanks for the feedback.' : 'Tap a star to rate this trip.',
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
             const SizedBox(height: 8),
             Row(children: [

@@ -233,23 +233,6 @@ class ApiClient {
     return ((json['documents'] as List?) ?? []).map((e) => DriverDocument.fromJson(e as Map<String, dynamic>)).toList();
   }
 
-  Future<DriverDocument> uploadDocument(String type) async {
-    final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/driver/documents'));
-    request.headers['authorization'] = 'Bearer $accessToken';
-    request.fields['type'] = type;
-    request.fields['documentNumber'] = '${type.toUpperCase()}-DEMO';
-    final file = File('${Directory.systemTemp.path}/uko-demo-$type.txt');
-    await file.writeAsString('Uko? demo $type document for pilot verification.');
-    request.files.add(await http.MultipartFile.fromPath('file', file.path, filename: 'demo-$type.txt'));
-    final response = await http.Response.fromStream(await request.send());
-    final body = response.body;
-    final json = body.isEmpty ? <String, dynamic>{} : jsonDecode(body) as Map<String, dynamic>;
-    if (response.statusCode >= 400) {
-      throw ApiException(response.statusCode, (json['code'] ?? 'DOCUMENT_UPLOAD') as String, (json['message'] ?? 'Upload failed') as String);
-    }
-    return DriverDocument.fromJson(json['document'] as Map<String, dynamic>);
-  }
-
   Future<DriverDocument> uploadDocumentFile(String type, String path, String fileName) async {
     final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/driver/documents'));
     request.headers['authorization'] = 'Bearer $accessToken';
@@ -616,7 +599,6 @@ class _SignInPageState extends State<SignInPage> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                Text('API: $kApiBase', style: const TextStyle(fontSize: 11, color: Color(0xFF8A9DA2))),
               ]),
             ),
           ),
@@ -821,7 +803,7 @@ class _DriverHomePageState extends State<DriverHomePage> {
                           } else if (value == 'documents') {
                             Navigator.of(context).push(MaterialPageRoute(builder: (_) => DriverDocumentsPage(api: widget.api)));
                           } else if (value == 'report') {
-                            await reportClientError('driver', 'Pilot diagnostic sent from driver app', StackTrace.current, token: widget.api.accessToken);
+                            await reportClientError('driver', 'Diagnostic sent', StackTrace.current, token: widget.api.accessToken);
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Diagnostic sent to the Uko? team')));
                             }
@@ -949,7 +931,7 @@ class _DriverHomePageState extends State<DriverHomePage> {
                             ]),
                           ),
                           const SizedBox(height: 4),
-                          Center(child: Text('Boda pilot · weekly manual payouts', style: TextStyle(fontSize: 10, color: Colors.grey.shade500))),
+                          Center(child: Text('Weekly payouts', style: TextStyle(fontSize: 10, color: Colors.grey.shade500))),
                         ],
                       ),
                     ),
@@ -1959,18 +1941,6 @@ class _DriverDocumentsPageState extends State<DriverDocumentsPage> {
     }
   }
 
-  Future<void> _upload(String type) async {
-    setState(() { _uploading = type; });
-    try {
-      await widget.api.uploadDocument(type);
-      await _load();
-    } catch (e) {
-      if (mounted) setState(() { _error = e.toString(); });
-    } finally {
-      if (mounted) setState(() { _uploading = null; });
-    }
-  }
-
   Color _statusColor(String status) {
     switch (status) {
       case 'APPROVED': return const Color(0xFF0C8C86);
@@ -1996,7 +1966,7 @@ class _DriverDocumentsPageState extends State<DriverDocumentsPage> {
                     children: [
                       const Text('Driver verification', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                       const SizedBox(height: 4),
-                      const Text('Upload your licence and insurance. Ops reviews them before you can go online during the pilot.',
+                      const Text('Upload your licence and insurance. Ops reviews them before you can go online.',
                           style: TextStyle(fontSize: 13, color: Color(0xFF5C7077))),
                       const SizedBox(height: 16),
                       if (_error != null) ...[
@@ -2057,12 +2027,7 @@ class _DriverDocumentsPageState extends State<DriverDocumentsPage> {
                         )),
                       ]),
                       const SizedBox(height: 8),
-                      Wrap(spacing: 10, children: [
-                        TextButton(onPressed: _uploading == null ? () => _upload('licence') : null, child: const Text('Demo licence')),
-                        TextButton(onPressed: _uploading == null ? () => _upload('insurance') : null, child: const Text('Demo insurance')),
-                      ]),
-                      const SizedBox(height: 6),
-                      const Text('Camera/gallery photos are uploaded as-is for ops review. Demo buttons are for bench testing only.',
+                      const Text('Photos are uploaded as-is for ops review.',
                           style: TextStyle(fontSize: 11, color: Color(0xFF8A9DA2))),
                     ],
                   ),
