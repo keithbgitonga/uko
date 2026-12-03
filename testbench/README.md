@@ -399,6 +399,13 @@ Naming: `<app>-<flow>-<yyyy-mm-dd-hhmm>.<ext>`.
 - Now fetches actual trip state: COMPLETED stops silently, CANCELLED shows the dialog; watcher paused during navigation.
 - Notes: `completed-trip-fix-notes.txt`.
 
+### 2026-12-03 — driver app PIN login + admin driver management
+- Dispatch console has a **Drivers** tab: create/edit/deactivate drivers, with a 4–6 digit PIN.
+- Creating a driver links a login user and (while TEST_OTP is set) enables test PIN login immediately.
+- Driver app now signs in with **phone + PIN** (`POST /v1/driver/login`), no OTP/SMS.
+- Built-in test driver `+254700000001` / `1234` also works while TEST_OTP mode is active.
+- Verified live + on tablet (`driver-pin-login-01.png`, `driver-pin-login-02.png`).
+
 ## Device constraints (quick)
 
 - Android **12 (API 31)**: no POST_NOTIFICATIONS runtime prompt; test that on API 33+ later.
