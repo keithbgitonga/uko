@@ -451,12 +451,21 @@ export class DriverService implements OnModuleInit {
    */
   async verifyDriverPin(phone: string, pin: string): Promise<{ user: any; profile: any } | null> {
     const all = await this.persistence.load<any>('driver_profile');
-    const profile = Array.from(all.values()).find((d: any) => d.phone === phone);
-    if (!profile || profile.active === false) return null;
-    if (!verifyPin(pin, profile.pinHash)) return null;
-    const user = await this.auth.findUserByPhone(phone);
-    if (!user) return null;
-    return { user, profile };
+    const profile = Array.from(all.values()).find((d: any) => d.phone === phone && d.active !== false);
+    if (profile) {
+      if (!verifyPin(pin, profile.pinHash)) return null;
+      const user = await this.auth.findUserByPhone(phone);
+      return user ? { user, profile } : null;
+    }
+    // Built-in pilot driver accounts (DISPATCH/TEST phones) still sign in with the
+    // default PIN while TEST_OTP mode is active.
+    const testCode = this.config.get<string>('testOtp') ?? '';
+    const testPhones = this.config.get<string[]>('testPhones') ?? [];
+    if (testCode && testPhones.includes(phone) && pin === DEFAULT_DRIVER_PIN) {
+      const user = await this.auth.findUserByPhone(phone);
+      if (user) return { user, profile: { driverId: user.id, phone, name: user.name ?? 'Driver', active: true } };
+    }
+    return null;
   }
 
   /** Admin: set or reset a driver PIN. */
