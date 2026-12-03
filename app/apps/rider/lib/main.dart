@@ -524,8 +524,21 @@ class ApiClient {
     return session;
   }
 
-  Future<AuthSession> signUp(String name, String phone) async {
-    final json = await _post('/auth/rider-signup', {'name': name, 'phone': phone});
+  Future<AuthSession> signUp(String name, String phone, String pin) async {
+    final json = await _post('/auth/rider-signup', {'name': name, 'phone': phone, 'pin': pin});
+    final tokens = (json['tokens'] ?? <String, dynamic>{}) as Map<String, dynamic>;
+    final session = AuthSession(
+      accessToken: (tokens['accessToken'] ?? '') as String,
+      refreshToken: (tokens['refreshToken'] ?? '') as String,
+      user: (json['user'] ?? <String, dynamic>{}) as Map<String, dynamic>,
+    );
+    accessToken = session.accessToken;
+    refreshToken = session.refreshToken;
+    return session;
+  }
+
+  Future<AuthSession> loginWithPin(String phone, String pin) async {
+    final json = await _post('/auth/rider-login', {'phone': phone, 'pin': pin});
     final tokens = (json['tokens'] ?? <String, dynamic>{}) as Map<String, dynamic>;
     final session = AuthSession(
       accessToken: (tokens['accessToken'] ?? '') as String,
@@ -954,6 +967,8 @@ class _SignInPageState extends State<SignInPage> {
   AuthSession? _session;
   bool _restoring = true;
   final _name = TextEditingController();
+  final _pin = TextEditingController();
+  final _signupPin = TextEditingController();
 
   @override
   void initState() {
@@ -1014,6 +1029,8 @@ class _SignInPageState extends State<SignInPage> {
     _phone.dispose();
     _otp.dispose();
     _name.dispose();
+    _pin.dispose();
+    _signupPin.dispose();
     super.dispose();
   }
 
@@ -1062,11 +1079,43 @@ class _SignInPageState extends State<SignInPage> {
     }
   }
 
+  Future<void> _signInWithPin() async {
+    final phone = _phone.text.trim();
+    final pin = _pin.text.trim();
+    if (!RegExp(r'^\+[1-9]\d{6,14}$').hasMatch(phone)) {
+      setState(() => _error = 'Enter a phone number in international format, e.g. +254712345678');
+      return;
+    }
+    if (!RegExp(r'^\d{4,6}$').hasMatch(pin)) {
+      setState(() => _error = 'Enter your 4–6 digit PIN');
+      return;
+    }
+    setState(() { _busy = true; _error = null; });
+    try {
+      final session = await _api.loginWithPin(phone, pin);
+      _api.accessToken = session.accessToken;
+      _api.refreshToken = session.refreshToken;
+      await SessionStore.save(session);
+      if (!mounted) return;
+      setState(() { _busy = false; _session = session; _step = AuthStep.home; });
+      unawaited(_registerPush(session));
+      _listenForNotificationTaps();
+    } on ApiException catch (e) {
+      setState(() { _busy = false; _error = e.message; });
+    } catch (e) {
+      setState(() { _busy = false; _error = 'Could not sign in. $e'; });
+    }
+  }
+
   Future<void> _signUp() async {
     final name = _name.text.trim();
     final phone = _phone.text.trim();
     if (name.length < 2) {
       setState(() => _error = 'Enter your name');
+      return;
+    }
+    if (!RegExp(r'^\d{4,6}$').hasMatch(_signupPin.text.trim())) {
+      setState(() => _error = 'Choose a 4–6 digit PIN');
       return;
     }
     if (!RegExp(r'^\+[1-9]\d{6,14}$').hasMatch(phone)) {
@@ -1075,7 +1124,7 @@ class _SignInPageState extends State<SignInPage> {
     }
     setState(() { _busy = true; _error = null; });
     try {
-      final session = await _api.signUp(name, phone);
+      final session = await _api.signUp(name, phone, _signupPin.text.trim());
       _api.accessToken = session.accessToken;
       _api.refreshToken = session.refreshToken;
       await SessionStore.save(session);
@@ -1197,22 +1246,40 @@ class _SignInPageState extends State<SignInPage> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(color: const Color(0xFFF2F7F6), borderRadius: BorderRadius.circular(10)),
-          child: const Text('Pilot test login: +254712345678 · OTP 123456', style: TextStyle(fontSize: 12, color: Color(0xFF3D5A60))),
+          child: const Text('Pilot login: +254712345678 / PIN 1234 (or use a one-time code)', style: TextStyle(fontSize: 12, color: Color(0xFF3D5A60))),
         ),
         if (_error != null) ...[
           const SizedBox(height: 10),
           Text(_error!, style: const TextStyle(color: Color(0xFFB3261E))),
         ],
+        const SizedBox(height: 12),
+        TextField(
+          key: const Key('pin_field'),
+          controller: _pin,
+          keyboardType: TextInputType.number,
+          maxLength: 6,
+          obscureText: true,
+          onSubmitted: (_) => _signInWithPin(),
+          decoration: const InputDecoration(labelText: 'PIN', counterText: '', prefixIcon: Icon(Icons.lock_outline)),
+        ),
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
           child: FilledButton(
-            key: const Key('send_otp'),
-            onPressed: _busy ? null : _sendOtp,
+            key: const Key('sign_in'),
+            onPressed: _busy ? null : _signInWithPin,
             style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
             child: _busy
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Text('Send code'),
+                : const Text('Sign in with PIN'),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Center(
+          child: TextButton(
+            key: const Key('send_otp'),
+            onPressed: _busy ? null : _sendOtp,
+            child: const Text('Use a one-time code instead'),
           ),
         ),
         const SizedBox(height: 12),
@@ -1236,7 +1303,7 @@ class _SignInPageState extends State<SignInPage> {
         _logo(),
         Text('Create your account', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
-        const Text('Sign up once — no OTP needed. You can book a Boda right after.', style: TextStyle(color: Color(0xFF5C7077))),
+        const Text('Sign up once and choose a PIN. You can book a Boda right after.', style: TextStyle(color: Color(0xFF5C7077))),
         const SizedBox(height: 24),
         TextField(
           key: const Key('signup_name'),
@@ -1250,6 +1317,15 @@ class _SignInPageState extends State<SignInPage> {
           controller: _phone,
           keyboardType: TextInputType.phone,
           decoration: const InputDecoration(labelText: 'Phone number', hintText: '+254712345678', prefixIcon: Icon(Icons.phone_outlined)),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const Key('signup_pin'),
+          controller: _signupPin,
+          keyboardType: TextInputType.number,
+          maxLength: 6,
+          obscureText: true,
+          decoration: const InputDecoration(labelText: 'Choose a PIN (4–6 digits)', counterText: '', prefixIcon: Icon(Icons.lock_outline)),
         ),
         if (_error != null) ...[
           const SizedBox(height: 10),

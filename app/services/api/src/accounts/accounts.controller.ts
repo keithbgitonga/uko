@@ -1,15 +1,32 @@
-import { Body, Controller, Get, Headers, Param, Post, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Post, UnauthorizedException } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { AccountsService } from './accounts.service';
+import { AuthService } from '../identity/auth.service';
 
 @ApiTags('accounts')
 @Controller('auth')
 export class AccountsController {
-  constructor(private readonly accounts: AccountsService) {}
+  constructor(private readonly accounts: AccountsService, private readonly auth: AuthService) {}
 
   @Post('rider-signup')
-  async signUp(@Body() body: { name?: string; phone?: string }) {
-    const result = await this.accounts.signUp(body?.name ?? '', body?.phone ?? '');
-    return { user: result.user, account: result.account, tokens: result.tokens };
+  async signUp(@Body() body: { name?: string; phone?: string; pin?: string }) {
+    const result = await this.accounts.signUp(body?.name ?? '', body?.phone ?? '', body?.pin);
+    const { pinHash, ...account } = result.account;
+    return { user: result.user, account, tokens: result.tokens };
+  }
+
+  @Post('rider-login')
+  async login(@Body() body: { phone?: string; pin?: string }) {
+    const phone = (body?.phone ?? '').trim();
+    const pin = (body?.pin ?? '').trim();
+    if (!phone || !pin) {
+      throw new BadRequestException({ code: 'PHONE_PIN_REQUIRED', message: 'Enter your phone number and PIN.' });
+    }
+    const result = await this.accounts.verifyRiderPin(phone, pin);
+    if (!result) {
+      throw new UnauthorizedException({ code: 'INVALID_PIN', message: 'Phone number or PIN is incorrect.' });
+    }
+    const tokens = await this.auth.issueForVerifiedUser(result.user);
+    return { user: result.user, tokens };
   }
 }

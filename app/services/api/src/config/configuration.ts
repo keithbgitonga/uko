@@ -53,7 +53,7 @@ export default () => ({
     userAgent: process.env.PLACES_USER_AGENT ?? 'Uko/0.1 (pilot; ops@uko.example)',
   },
   testOtp: (process.env.TEST_OTP ?? '').trim(),
-  testPhones: (process.env.TEST_PHONES ?? '+254712345678,+254700000001,+254700000010,+254700000011,+254700000012')
+  testPhones: (process.env.TEST_PHONES ?? '+254712345678,+254700000001,+254700000010,+254700000011,+254700000012,+254711000001,+254711000002,+254711000003,+254711000004,+254711000005')
     .split(',').map((p) => p.trim()).filter(Boolean),
   testOpsPhones: (process.env.TEST_OPS_PHONES ?? '+254700000010,+254700000011,+254700000012')
     .split(',').map((p) => p.trim()).filter(Boolean),

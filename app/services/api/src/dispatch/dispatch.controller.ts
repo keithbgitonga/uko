@@ -177,7 +177,7 @@ export class DispatchController {
   @Get('accounts')
   async accountsList(@Headers('authorization') authHeader?: string) {
     await this.requireOps(authHeader);
-    const accounts = await this.accounts.list();
+    const accounts: Array<any> = await this.accounts.list();
     const known = new Set(accounts.map((a) => a.userId));
     // Riders who booked before self sign-up existed still appear on the dashboard.
     const rideCounts = new Map<string, { phone: string; rides: number }>();
@@ -196,6 +196,7 @@ export class DispatchController {
         status: 'active',
         createdAt: new Date().toISOString(),
         signupSource: 'booking',
+        hasPin: false,
       });
     }
     return { accounts };
