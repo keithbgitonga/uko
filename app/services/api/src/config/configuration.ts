@@ -52,12 +52,11 @@ export default () => ({
     nominatimUrl: process.env.NOMINATIM_URL ?? 'https://nominatim.openstreetmap.org/search',
     userAgent: process.env.PLACES_USER_AGENT ?? 'Uko/0.1 (pilot; ops@uko.example)',
   },
+  // The single built-in dispatch account. It only unlocks the dispatch console;
+  // it is not a rider or driver account.
   admin: {
-    username: process.env.ADMIN_USERNAME ?? '',
-    password: process.env.ADMIN_PASSWORD ?? '',
-    passwordHash: process.env.ADMIN_PASSWORD_HASH ?? '',
-    phone: process.env.ADMIN_PHONE ?? '+254700000000',
-    pin: (process.env.ADMIN_PIN ?? '').trim(),
+    phone: process.env.ADMIN_PHONE ?? '+254701120574',
+    pin: process.env.ADMIN_PIN ?? '1234',
   },
   dispatchPhones: (process.env.DISPATCH_PHONES ?? '')
     .split(',')

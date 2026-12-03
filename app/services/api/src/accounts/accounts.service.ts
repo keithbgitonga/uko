@@ -75,12 +75,11 @@ export class AccountsService {
    */
   async loginAdminPin(phone: string, pin: string): Promise<{ user: DevUser; tokens: any } | null> {
     const adminPhone = this.normalizePhoneLoose(this.config.get<string>('admin.phone') ?? '');
-    const adminPin = this.config.get<string>('admin.pin') ?? '';
-    if (!adminPin) return null;
-    const normalized = this.normalizePhoneLoose(phone);
-    if (normalized !== adminPhone) return null;
+    const adminPin = (this.config.get<string>('admin.pin') ?? '').trim();
+    if (!adminPhone || !adminPin) return null;
+    if (this.normalizePhoneLoose(phone) !== adminPhone) return null;
     if (pin.trim() !== adminPin) return null;
-    const user = await this.auth.ensureRiderLogin(adminPhone, 'Dispatch Admin');
+    const user = await this.auth.ensureRiderLogin(adminPhone, 'Dispatch');
     const tokens = await this.auth.issueForVerifiedUser(user);
     return { user, tokens };
   }

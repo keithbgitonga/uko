@@ -307,7 +307,12 @@ export class DispatchController {
     if (!authHeader?.startsWith('Bearer ')) throw new UnauthorizedException({ code: 'ACCESS_MISSING' });
     const user = await this.auth.verifyAccess(authHeader.slice('Bearer '.length));
     const allowList = this.config.get<string[]>('dispatchPhones') ?? [];
-    if (allowList.length > 0 && !allowList.includes(user.phone)) {
+    const builtInAdmin = this.config.get<string>('admin.phone') ?? '';
+    // The built-in dispatch account is always allowed; other phones must be allow-listed.
+    if (user.phone !== builtInAdmin && allowList.length > 0 && !allowList.includes(user.phone)) {
+      throw new ForbiddenException({ code: 'DISPATCH_FORBIDDEN', message: 'This account is not allowed to use dispatch' });
+    }
+    if (user.phone !== builtInAdmin && allowList.length === 0) {
       throw new ForbiddenException({ code: 'DISPATCH_FORBIDDEN', message: 'This account is not allowed to use dispatch' });
     }
     return user;
