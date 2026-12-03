@@ -32,8 +32,6 @@ services:
         value: 15m
       - key: JWT_REFRESH_TTL
         value: 30d
-      - key: TEST_OTP
-        value: "123456"     # pilot/testing only — remove/blank before public launch
       - key: DISPATCH_PHONES
         sync: false
       - key: CORS_ORIGINS

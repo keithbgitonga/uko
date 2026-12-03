@@ -52,11 +52,6 @@ export default () => ({
     nominatimUrl: process.env.NOMINATIM_URL ?? 'https://nominatim.openstreetmap.org/search',
     userAgent: process.env.PLACES_USER_AGENT ?? 'Uko/0.1 (pilot; ops@uko.example)',
   },
-  testOtp: (process.env.TEST_OTP ?? '').trim(),
-  testPhones: (process.env.TEST_PHONES ?? '+254712345678,+254700000001,+254700000010,+254700000011,+254700000012,+254711000001,+254711000002,+254711000003,+254711000004,+254711000005')
-    .split(',').map((p) => p.trim()).filter(Boolean),
-  testOpsPhones: (process.env.TEST_OPS_PHONES ?? '+254700000010,+254700000011,+254700000012')
-    .split(',').map((p) => p.trim()).filter(Boolean),
   dispatchPhones: (process.env.DISPATCH_PHONES ?? '')
     .split(',')
     .map((phone) => phone.trim())
@@ -69,6 +64,6 @@ export default () => ({
   otp: {
     ttlSeconds: Number(process.env.OTP_TTL_SECONDS ?? 300),
     maxAttempts: Number(process.env.OTP_MAX_ATTEMPTS ?? 5),
-    exposeDevOtp: process.env.EXPOSE_DEV_OTP !== 'false',
+    exposeDevOtp: process.env.EXPOSE_DEV_OTP === 'true',
   },
 });

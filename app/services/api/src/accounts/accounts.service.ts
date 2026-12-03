@@ -5,8 +5,6 @@ import { ConfigService } from '@nestjs/config';
 import { PersistenceService } from '../persistence/persistence.service';
 import { hashPin, verifyPin } from '../common/pin.util';
 
-const DEFAULT_RIDER_PIN = '1234';
-
 export interface RiderAccount {
   id: string;
   userId: string;
@@ -73,17 +71,6 @@ export class AccountsService {
       if (!verifyPin(pin.trim(), account.pinHash)) return null;
       const user = await this.auth.findUserByPhone(normalized);
       return user ? { user, account } : null;
-    }
-    // Pilot fallback: booked riders and configured test phones can use the default PIN
-    // while TEST_OTP mode is active, so testers are never blocked by SMS.
-    const testCode = this.config.get<string>('testOtp') ?? '';
-    const testPhones = this.config.get<string[]>('testPhones') ?? [];
-    if (testCode && pin.trim() === DEFAULT_RIDER_PIN && testPhones.includes(normalized)) {
-      const user = await this.auth.findUserByPhone(normalized);
-      if (user) {
-        const fallback = await this.upsertAccount(user, 'booking');
-        return { user, account: fallback };
-      }
     }
     return null;
   }

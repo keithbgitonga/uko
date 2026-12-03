@@ -34,7 +34,6 @@ interface OtpRecord {
 @Injectable()
 export class AuthService {
   private readonly otps = new Map<string, OtpRecord>();
-  private readonly dynamicTestPhones = new Set<string>();
   private readonly memoryUsersByPhone = new Map<string, DevUser>();
   private readonly memoryRefreshTokens = new Map<string, { userId: string; expiresAt: number }>();
 
@@ -48,12 +47,6 @@ export class AuthService {
     return this.config.get<string>('authStore') === 'postgres';
   }
 
-  private testCodeFor(phone: string): string | null {
-    const code = this.config.get<string>('testOtp') ?? '';
-    const phones = this.config.get<string[]>('testPhones') ?? [];
-    return code && (phones.includes(phone) || this.dynamicTestPhones.has(phone)) ? code : null;
-  }
-
   /** Rider self sign-up: ensure a login user exists for this phone. */
   async ensureRiderLogin(phone: string, name: string): Promise<DevUser> {
     return this.usePostgres ? this.upsertUser(phone, name) : this.memoryUser(phone, name);
@@ -64,35 +57,13 @@ export class AuthService {
    * the pilot test OTP so the driver can sign in to the driver app immediately.
    */
   async ensureDriverLogin(phone: string, name: string): Promise<DevUser> {
-    const user = this.usePostgres ? await this.upsertUser(phone, name) : this.memoryUser(phone, name);
-    if (this.config.get<string>('testOtp')) this.dynamicTestPhones.add(phone);
-    return user;
+    return this.usePostgres ? this.upsertUser(phone, name) : this.memoryUser(phone, name);
   }
 
-  private testNameFor(phone: string): string | null {
-    const names: Record<string, string> = {
-      '+254712345678': 'Test Rider',
-      '+254700000001': 'Peter M. (Test Driver)',
-      '+254700000010': 'Test Dispatcher',
-      '+254700000011': 'Test Safety Lead',
-      '+254700000012': 'Test Admin',
-    };
-    return names[phone] ?? null;
-  }
 
-  isTestOpsPhone(phone: string): boolean {
-    if (!this.config.get<string>('testOtp')) return false;
-    const ops = this.config.get<string[]>('testOpsPhones') ?? [];
-    return ops.includes(phone);
-  }
 
   async requestOtp(phone: string) {
     const ttl = this.config.get<number>('otp.ttlSeconds') ?? 300;
-    const testCode = this.testCodeFor(phone);
-    if (testCode) {
-      this.otps.set(phone, { code: testCode, expiresAt: Date.now() + ttl * 1000, attempts: 0 });
-      return { sent: true, channel: 'test', expiresInSeconds: ttl, dev_code: testCode, test_mode: true };
-    }
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     this.otps.set(phone, { code, expiresAt: Date.now() + ttl * 1000, attempts: 0 });
     const delivery = await this.sms.sendOtp(phone, code);
@@ -107,16 +78,10 @@ export class AuthService {
   }
 
   async verifyOtp(phone: string, code: string): Promise<{ user: DevUser; tokens: TokenPair }> {
-    const testCode = this.testCodeFor(phone);
-    if (testCode) {
-      if (code !== testCode) throw new UnauthorizedException({ code: 'OTP_INVALID' });
-      this.otps.delete(phone);
-    } else {
-      this.assertOtp(phone, code);
-      this.otps.delete(phone);
-    }
+    this.assertOtp(phone, code);
+    this.otps.delete(phone);
 
-    const name = this.testNameFor(phone);
+    const name = null as string | null;
     const user = this.usePostgres ? await this.upsertUser(phone, name) : this.memoryUser(phone, name);
     const tokens = await this.issueTokens(user.id);
     return { user, tokens };

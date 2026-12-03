@@ -457,14 +457,6 @@ export class DriverService implements OnModuleInit {
       const user = await this.auth.findUserByPhone(phone);
       return user ? { user, profile } : null;
     }
-    // Built-in pilot driver accounts (DISPATCH/TEST phones) still sign in with the
-    // default PIN while TEST_OTP mode is active.
-    const testCode = this.config.get<string>('testOtp') ?? '';
-    const testPhones = this.config.get<string[]>('testPhones') ?? [];
-    if (testCode && testPhones.includes(phone) && pin === DEFAULT_DRIVER_PIN) {
-      const user = await this.auth.findUserByPhone(phone);
-      if (user) return { user, profile: { driverId: user.id, phone, name: user.name ?? 'Driver', active: true } };
-    }
     return null;
   }
 
