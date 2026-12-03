@@ -479,6 +479,35 @@ $('admin-signin').onclick = async () => {
 };
 
 $('refresh').onclick = refresh;
+$('change-pin').onclick = () => {
+  $('pin-error').textContent = '';
+  $('pin-current').value = '';
+  $('pin-new').value = '';
+  $('pin-confirm').value = '';
+  $('pin-modal').classList.remove('hidden');
+  setTimeout(() => $('pin-current').focus(), 50);
+};
+$('pin-cancel').onclick = () => $('pin-modal').classList.add('hidden');
+$('pin-save').onclick = async () => {
+  const err = $('pin-error');
+  err.textContent = '';
+  const currentPin = $('pin-current').value.trim();
+  const newPin = $('pin-new').value.trim();
+  const confirmPin = $('pin-confirm').value.trim();
+  if (!/^\d{4,6}$/.test(currentPin)) { err.textContent = 'Enter your current PIN.'; return; }
+  if (!/^\d{4,6}$/.test(newPin)) { err.textContent = 'New PIN must be 4–6 digits.'; return; }
+  if (newPin !== confirmPin) { err.textContent = 'New PINs do not match.'; return; }
+  if (newPin === currentPin) { err.textContent = 'Choose a different PIN.'; return; }
+  try {
+    await api('/auth/admin/change-pin', {
+      method: 'POST',
+      body: JSON.stringify({ currentPin, newPin }),
+    });
+    $('pin-modal').classList.add('hidden');
+    alert('PIN updated. Use the new PIN next time you sign in.');
+  } catch (e) { err.textContent = e.message; }
+};
+
 $('signout').onclick = () => { localStorage.removeItem(TOKEN_KEY); token = ''; clearInterval(refreshTimer); showLogin(); };
 document.querySelectorAll('[data-view]').forEach((el) => { el.onclick = () => setView(el.dataset.view); });
 

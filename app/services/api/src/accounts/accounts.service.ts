@@ -73,15 +73,56 @@ export class AccountsService {
    * Dispatch admin phone+PIN login. The admin is a normal user account whose
    * phone is in DISPATCH_PHONES; the PIN comes from ADMIN_PIN.
    */
+  builtInAdminPhone(): string {
+    return this.normalizePhoneLoose(this.config.get<string>('admin.phone') ?? '');
+  }
+
+  private async readAdminRecord(): Promise<{ phone: string; pinHash?: string; updatedAt?: string } | null> {
+    const all = await this.persistence.load<any>('dispatch_admin');
+    return Array.from(all.values())[0] ?? null;
+  }
+
+  /** True when the entered PIN matches the saved admin PIN (or the env default before any change). */
+  private async adminPinMatches(pin: string): Promise<boolean> {
+    const record = await this.readAdminRecord();
+    if (record?.pinHash) return verifyPin(pin.trim(), record.pinHash);
+    const envPin = (this.config.get<string>('admin.pin') ?? '').trim();
+    return !!envPin && pin.trim() === envPin;
+  }
+
   async loginAdminPin(phone: string, pin: string): Promise<{ user: DevUser; tokens: any } | null> {
-    const adminPhone = this.normalizePhoneLoose(this.config.get<string>('admin.phone') ?? '');
-    const adminPin = (this.config.get<string>('admin.pin') ?? '').trim();
-    if (!adminPhone || !adminPin) return null;
+    const adminPhone = this.builtInAdminPhone();
+    if (!adminPhone) return null;
     if (this.normalizePhoneLoose(phone) !== adminPhone) return null;
-    if (pin.trim() !== adminPin) return null;
+    if (!(await this.adminPinMatches(pin))) return null;
     const user = await this.auth.ensureRiderLogin(adminPhone, 'Dispatch');
     const tokens = await this.auth.issueForVerifiedUser(user);
     return { user, tokens };
+  }
+
+  /** Dispatch admin changes their own PIN. Requires the current PIN. */
+  async changeAdminPin(currentPin: string, newPin: string): Promise<void> {
+    if (!(await this.adminPinMatches(currentPin))) {
+      throw new BadRequestException({ code: 'CURRENT_PIN_INVALID', message: 'Your current PIN is incorrect.' });
+    }
+    const clean = newPin.trim();
+    if (!/^\d{4,6}$/.test(clean)) {
+      throw new BadRequestException({ code: 'PIN_INVALID', message: 'The new PIN must be 4–6 digits.' });
+    }
+    if (clean === currentPin.trim()) {
+      throw new BadRequestException({ code: 'PIN_UNCHANGED', message: 'Choose a PIN different from the current one.' });
+    }
+    const adminPhone = this.builtInAdminPhone();
+    await this.persistence.persist('dispatch_admin', adminPhone, {
+      phone: adminPhone,
+      pinHash: hashPin(clean),
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  async adminHasCustomPin(): Promise<boolean> {
+    const record = await this.readAdminRecord();
+    return !!record?.pinHash;
   }
 
   /** Rider app PIN login. Returns linked user when an active account matches. */

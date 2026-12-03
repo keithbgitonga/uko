@@ -42,6 +42,7 @@
       </nav>
       <div class="sidebar-footer">
         <div id="ops-phone" class="muted small"></div>
+        <button id="change-pin" class="link-button">Change PIN</button>
         <button id="signout" class="link-button">Sign out</button>
       </div>
     </aside>
@@ -134,5 +135,18 @@
   </div>
 
   <script src="app.js"></script>
+  <div id="pin-modal" class="modal-overlay hidden">
+    <div class="modal">
+      <h3>Change dispatch PIN</h3>
+      <div class="field"><label>Current PIN</label><input id="pin-current" type="password" inputmode="numeric" maxlength="6" autocomplete="off" /></div>
+      <div class="field"><label>New PIN (4–6 digits)</label><input id="pin-new" type="password" inputmode="numeric" maxlength="6" autocomplete="off" /></div>
+      <div class="field"><label>Confirm new PIN</label><input id="pin-confirm" type="password" inputmode="numeric" maxlength="6" autocomplete="off" /></div>
+      <p class="error" id="pin-error"></p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" type="button" id="pin-cancel">Cancel</button>
+        <button class="btn btn-primary" type="button" id="pin-save">Save PIN</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
