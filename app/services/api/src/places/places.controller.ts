@@ -28,11 +28,18 @@ export class PlacesController {
   }
 
   @Get('search')
-  async search(@Headers('authorization') authHeader: string | undefined, @Query('q') q?: string) {
+  async search(
+    @Headers('authorization') authHeader: string | undefined,
+    @Query('q') q?: string,
+    @Query('lat') lat?: string,
+    @Query('lng') lng?: string,
+  ) {
     if (!authHeader?.startsWith('Bearer ')) {
       throw new UnauthorizedException({ code: 'ACCESS_MISSING' });
     }
     await this.auth.verifyAccess(authHeader.slice('Bearer '.length));
-    return { places: await this.places.search(q ?? '') };
+    const latitude = Number(lat);
+    const longitude = Number(lng);
+    return { places: await this.places.search(q ?? '', latitude, longitude) };
   }
 }

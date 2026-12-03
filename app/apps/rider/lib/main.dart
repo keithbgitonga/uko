@@ -556,8 +556,9 @@ class ApiClient {
     return (json['user'] ?? <String, dynamic>{}) as Map<String, dynamic>;
   }
 
-  Future<List<PlaceSuggestion>> searchPlaces(String query) async {
-    final json = await _get('/places/search?q=${Uri.encodeQueryComponent(query)}');
+  Future<List<PlaceSuggestion>> searchPlaces(String query, {double? lat, double? lng}) async {
+    final geo = (lat != null && lng != null) ? '&lat=$lat&lng=$lng' : '';
+    final json = await _get('/places/search?q=${Uri.encodeQueryComponent(query)}$geo');
     return ((json['places'] as List?) ?? [])
         .map((e) => PlaceSuggestion.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -1490,9 +1491,14 @@ class _BookingPageState extends State<BookingPage> {
       });
       return;
     }
-    _searchDebounce = Timer(const Duration(milliseconds: 350), () async {
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () async {
       try {
-        final places = await widget.api.searchPlaces(value.trim());
+        final anchor = _pickupPlace;
+        final places = await widget.api.searchPlaces(
+          value.trim(),
+          lat: anchor?.lat,
+          lng: anchor?.lng,
+        );
         if (!mounted) return;
         setState(() {
           if (pickup) {
@@ -3838,13 +3844,16 @@ class _TripsPageState extends State<TripsPage> {
 }
 
 class BookingSheet extends StatefulWidget {
-  const BookingSheet({super.key, required this.api});
+  const BookingSheet({super.key, required this.api, this.anchor});
   final ApiClient api;
+  /// Rider's current position, used to bias destination search results.
+  final LatLng? anchor;
   @override
   State<BookingSheet> createState() => _BookingSheetState();
 }
 
 class _BookingSheetState extends State<BookingSheet> {
+  LatLng? _anchor;
   final _destination = TextEditingController();
   List<String> _recent = [];
   List<SavedPlace> _saved = List.of(SavedPlacesStore.defaults);
@@ -3871,8 +3880,21 @@ class _BookingSheetState extends State<BookingSheet> {
   @override
   void initState() {
     super.initState();
+    _anchor = widget.anchor;
     _loadRecent();
     _loadSaved();
+    if (_anchor == null) _loadAnchorFromGps();
+  }
+
+  Future<void> _loadAnchorFromGps() async {
+    try {
+      final permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) return;
+      final pos = await Geolocator.getLastKnownPosition() ?? await Geolocator.getCurrentPosition();
+      if (mounted) setState(() => _anchor = LatLng(pos.latitude, pos.longitude));
+    } catch (_) {
+      // search still works without an anchor (falls back to the pilot zone centre)
+    }
   }
 
   Future<void> _loadSaved() async {
@@ -3934,7 +3956,7 @@ class _BookingSheetState extends State<BookingSheet> {
     setState(() => _searching = true);
     _searchDebounce = Timer(Duration(milliseconds: query.length == 1 ? 60 : 130), () async {
       try {
-        final places = await widget.api.searchPlaces(query);
+        final places = await widget.api.searchPlaces(query, lat: _anchor?.latitude, lng: _anchor?.longitude);
         if (!mounted) return;
         setState(() { _suggestions = places; _searching = false; });
       } catch (_) {
