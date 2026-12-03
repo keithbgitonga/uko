@@ -15,6 +15,20 @@ export class AccountsController {
     return { user: result.user, account, tokens: result.tokens };
   }
 
+  @Post('admin-login')
+  async adminLogin(@Body() body: { username?: string; password?: string }) {
+    const username = (body?.username ?? '').trim();
+    const password = body?.password ?? '';
+    if (!username || !password) {
+      throw new BadRequestException({ code: 'ADMIN_CREDENTIALS_REQUIRED', message: 'Enter username and password.' });
+    }
+    const result = await this.auth.loginAdmin(username, password);
+    if (!result) {
+      throw new UnauthorizedException({ code: 'ADMIN_LOGIN_FAILED', message: 'Username or password is incorrect.' });
+    }
+    return result;
+  }
+
   @Post('rider-login')
   async login(@Body() body: { phone?: string; pin?: string }) {
     const phone = (body?.phone ?? '').trim();

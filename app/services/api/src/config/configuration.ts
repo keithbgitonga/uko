@@ -52,6 +52,12 @@ export default () => ({
     nominatimUrl: process.env.NOMINATIM_URL ?? 'https://nominatim.openstreetmap.org/search',
     userAgent: process.env.PLACES_USER_AGENT ?? 'Uko/0.1 (pilot; ops@uko.example)',
   },
+  admin: {
+    username: process.env.ADMIN_USERNAME ?? '',
+    password: process.env.ADMIN_PASSWORD ?? '',
+    passwordHash: process.env.ADMIN_PASSWORD_HASH ?? '',
+    phone: process.env.ADMIN_PHONE ?? '+254700000000',
+  },
   dispatchPhones: (process.env.DISPATCH_PHONES ?? '')
     .split(',')
     .map((phone) => phone.trim())

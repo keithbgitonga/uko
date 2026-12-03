@@ -1201,7 +1201,7 @@ class _SignInPageState extends State<SignInPage> {
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
               child: switch (_step) {
                 AuthStep.phone => _buildPhoneStep(context),
-                AuthStep.otp => _buildOtpStep(context),
+                AuthStep.otp => _buildSignupStep(context),
                 AuthStep.signup => _buildSignupStep(context),
                 AuthStep.home => const SizedBox.shrink(),
               },
@@ -1266,14 +1266,6 @@ class _SignInPageState extends State<SignInPage> {
             child: _busy
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                 : const Text('Sign in with PIN'),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Center(
-          child: TextButton(
-            key: const Key('send_otp'),
-            onPressed: _busy ? null : _sendOtp,
-            child: const Text('Use a one-time code instead'),
           ),
         ),
         const SizedBox(height: 12),

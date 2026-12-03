@@ -14,6 +14,14 @@
       <p class="muted">Sign in with the ops phone number. This pilot console uses the same OTP login as the rider app; role-based access is next.</p>
       <label class="field-label">API URL</label>
       <input id="api-input" class="input" placeholder="https://your-api.example.com/v1" autocomplete="url" />
+      <div id="admin-block">
+        <label class="field-label">Username</label>
+        <input id="admin-user" class="input" placeholder="admin" autocomplete="username" />
+        <label class="field-label">Password</label>
+        <input id="admin-pass" class="input" type="password" placeholder="••••••••" autocomplete="current-password" />
+        <button id="admin-signin" class="btn btn-primary" type="button">Sign in as admin</button>
+        <p class="muted small" style="text-align:center;margin:10px 0;">— or sign in with phone + OTP —</p>
+      </div>
       <label class="field-label">Phone</label>
       <input id="phone" class="input" value="+254700000010" autocomplete="tel" />
       <p class="muted small">Pilot test login: <strong>+254700000010</strong> · OTP <strong>123456</strong></p>

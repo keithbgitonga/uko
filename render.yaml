@@ -32,8 +32,14 @@ services:
         value: 15m
       - key: JWT_REFRESH_TTL
         value: 30d
+      - key: ADMIN_USERNAME
+        value: keith
+      - key: ADMIN_PASSWORD_HASH
+        sync: false          # scrypt "salt:hash" — set via: node tools/admin-hash.mjs 'password'
+      - key: ADMIN_PHONE
+        value: "+254701120574"
       - key: DISPATCH_PHONES
-        sync: false
+        value: "+254701120574"
       - key: CORS_ORIGINS
         value: https://uko-pilot-dispatch.onrender.com
       - key: EXPOSE_DEV_OTP

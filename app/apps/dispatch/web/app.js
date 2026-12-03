@@ -459,6 +459,25 @@ async function refresh() {
   }
 }
 
+$('admin-signin').onclick = async () => {
+  $('login-error').textContent = '';
+  const typed = ($('api-input')?.value || '').trim().replace(/\/$/, '');
+  if (!typed) { $('login-error').textContent = 'Enter the API URL'; return; }
+  apiBase = typed;
+  localStorage.setItem(API_KEY, apiBase);
+  $('api-base').textContent = apiBase;
+  try {
+    const body = await api('/auth/admin-login', {
+      method: 'POST',
+      body: JSON.stringify({ username: $('admin-user').value.trim(), password: $('admin-pass').value }),
+    });
+    token = body.tokens.accessToken;
+    localStorage.setItem(TOKEN_KEY, token);
+    $('ops-phone').textContent = `${body.user.phone} · admin`;
+    showApp();
+  } catch (err) { $('login-error').textContent = err.message; }
+};
+
 $('send-code').onclick = async () => {
   $('login-error').textContent = '';
   const typed = ($('api-input')?.value || '').trim().replace(/\/$/, '');

@@ -4,6 +4,7 @@ import { createHash, randomInt, randomUUID } from 'node:crypto';
 import * as jwt from 'jsonwebtoken';
 import { DatabaseService } from '../database/database.service';
 import { SmsService } from './sms.service';
+import { verifyPin } from '../common/pin.util';
 
 export interface DevUser {
   id: string;
@@ -199,6 +200,27 @@ export class AuthService {
       });
     }
     return { sub: payload.sub, typ: payload.typ };
+  }
+
+  /**
+   * Dispatch admin login with username + password.
+   * Credentials come from ADMIN_USERNAME / ADMIN_PASSWORD_HASH (scrypt "salt:hash")
+   * or ADMIN_PASSWORD (hashed at boot — convenient but prefer the hash).
+   * The admin gets a real user row keyed by a stable synthetic phone.
+   */
+  async loginAdmin(username: string, password: string): Promise<{ user: DevUser; tokens: TokenPair } | null> {
+    const expectedUser = (this.config.get<string>('admin.username') ?? '').trim();
+    if (!expectedUser || username.trim().toLowerCase() !== expectedUser.toLowerCase()) return null;
+    const storedHash = this.config.get<string>('admin.passwordHash') ?? '';
+    const plain = this.config.get<string>('admin.password') ?? '';
+    const ok = storedHash ? verifyPin(password, storedHash) : plain ? password === plain : false;
+    if (!ok) return null;
+    const phone = (this.config.get<string>('admin.phone') ?? '+254700000000').trim();
+    const user = this.usePostgres
+      ? await this.upsertUser(phone, 'Dispatch Admin')
+      : this.memoryUser(phone, 'Dispatch Admin');
+    const tokens = await this.issueTokens(user.id);
+    return { user, tokens };
   }
 
   /** Issue tokens for a user already verified by another flow (e.g. driver PIN login). */
