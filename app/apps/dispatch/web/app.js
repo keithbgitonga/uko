@@ -467,9 +467,9 @@ $('admin-signin').onclick = async () => {
   localStorage.setItem(API_KEY, apiBase);
   $('api-base').textContent = apiBase;
   try {
-    const body = await api('/auth/admin-login', {
+    const body = await api('/auth/admin-pin', {
       method: 'POST',
-      body: JSON.stringify({ username: $('admin-user').value.trim(), password: $('admin-pass').value }),
+      body: JSON.stringify({ phone: $('admin-phone').value.trim(), pin: $('admin-pin').value.trim() }),
     });
     token = body.tokens.accessToken;
     localStorage.setItem(TOKEN_KEY, token);

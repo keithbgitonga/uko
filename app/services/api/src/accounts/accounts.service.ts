@@ -60,6 +60,31 @@ export class AccountsService {
     return { user, account, tokens };
   }
 
+  /** Normalise local format (0701120574) or +254… to E.164. */
+  normalizePhoneLoose(input: string): string {
+    const raw = input.trim().replace(/[\s-]/g, '');
+    if (/^07\d{8}$/.test(raw)) return `+254${raw.slice(1)}`;
+    if (/^01\d{8}$/.test(raw)) return `+254${raw.slice(1)}`;
+    if (/^254\d{9}$/.test(raw)) return `+${raw}`;
+    return raw;
+  }
+
+  /**
+   * Dispatch admin phone+PIN login. The admin is a normal user account whose
+   * phone is in DISPATCH_PHONES; the PIN comes from ADMIN_PIN.
+   */
+  async loginAdminPin(phone: string, pin: string): Promise<{ user: DevUser; tokens: any } | null> {
+    const adminPhone = this.normalizePhoneLoose(this.config.get<string>('admin.phone') ?? '');
+    const adminPin = this.config.get<string>('admin.pin') ?? '';
+    if (!adminPin) return null;
+    const normalized = this.normalizePhoneLoose(phone);
+    if (normalized !== adminPhone) return null;
+    if (pin.trim() !== adminPin) return null;
+    const user = await this.auth.ensureRiderLogin(adminPhone, 'Dispatch Admin');
+    const tokens = await this.auth.issueForVerifiedUser(user);
+    return { user, tokens };
+  }
+
   /** Rider app PIN login. Returns linked user when an active account matches. */
   async verifyRiderPin(phone: string, pin: string): Promise<{ user: DevUser; account: RiderAccount } | null> {
     const normalized = this.normalizePhone(phone);

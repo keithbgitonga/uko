@@ -57,6 +57,7 @@ export default () => ({
     password: process.env.ADMIN_PASSWORD ?? '',
     passwordHash: process.env.ADMIN_PASSWORD_HASH ?? '',
     phone: process.env.ADMIN_PHONE ?? '+254700000000',
+    pin: (process.env.ADMIN_PIN ?? '').trim(),
   },
   dispatchPhones: (process.env.DISPATCH_PHONES ?? '')
     .split(',')

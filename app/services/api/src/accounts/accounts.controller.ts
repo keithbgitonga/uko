@@ -15,6 +15,20 @@ export class AccountsController {
     return { user: result.user, account, tokens: result.tokens };
   }
 
+  @Post('admin-pin')
+  async adminPinLogin(@Body() body: { phone?: string; pin?: string }) {
+    const phone = (body?.phone ?? '').trim();
+    const pin = (body?.pin ?? '').trim();
+    if (!phone || !pin) {
+      throw new BadRequestException({ code: 'PHONE_PIN_REQUIRED', message: 'Enter the admin phone number and PIN.' });
+    }
+    const result = await this.accounts.loginAdminPin(phone, pin);
+    if (!result) {
+      throw new UnauthorizedException({ code: 'ADMIN_LOGIN_FAILED', message: 'Phone number or PIN is incorrect.' });
+    }
+    return result;
+  }
+
   @Post('admin-login')
   async adminLogin(@Body() body: { username?: string; password?: string }) {
     const username = (body?.username ?? '').trim();
