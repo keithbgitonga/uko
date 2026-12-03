@@ -77,101 +77,100 @@ export class PersistenceService {
         const rows = (await this.db.pool.query('SELECT * FROM schedule_series')).rows;
         return new Map(rows.map((r) => [r.id, this.series(r)])) as Map<string, T>;
       }
-      default:
-        return new Map<string, T>();
+      default: {
+        // Generic JSON snapshot fallback (e.g. driver_profile) so new domains
+        // persist without a dedicated table.
+        const rows = (
+          await this.db.pool.query('SELECT id, doc FROM domain_documents WHERE domain = $1', [domain])
+        ).rows;
+        return new Map(rows.map((r) => [r.id, r.doc])) as Map<string, T>;
+      }
     }
   }
 
-  persist(domain: string, id: string, doc: any): void {
-    if (!this.enabled) return;
+  persist(domain: string, id: string, doc: any): Promise<void> {
+    if (!this.enabled) return Promise.resolve();
     const j = (value: unknown) => JSON.stringify(value ?? null);
     const run = (sql: string, params: unknown[]) =>
-      this.db.pool.query(sql, params).catch((err) => console.error(`persist ${domain}/${id} failed`, err.message));
+      this.db.pool.query(sql, params).then(() => undefined).catch((err) => { console.error(`persist ${domain}/${id} failed`, err.message); });
     switch (domain) {
       case 'booking_quote':
-        void run(
+        return run(
           `INSERT INTO quotes (id, rider_id, rider_phone, pickup, dropoff, distance_km, duration_min, fare, breakdown, currency, expires_at, created_at)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
            ON CONFLICT (id) DO UPDATE SET pickup=EXCLUDED.pickup, dropoff=EXCLUDED.dropoff, fare=EXCLUDED.fare,
              breakdown=EXCLUDED.breakdown, expires_at=EXCLUDED.expires_at`,
           [doc.id, doc.riderId, doc.riderPhone, j(doc.pickup), j(doc.dropoff), doc.distanceKm, doc.durationMin, doc.fare, j(doc.breakdown), doc.currency, doc.expiresAt, doc.createdAt],
         );
-        return;
       case 'booking_ride':
-        void run(
+        return run(
           `INSERT INTO rides (id, rider_id, rider_phone, quote_id, pickup, dropoff, fare, currency, payment_method, state, driver, driver_trip_id, pickup_code, events, created_at)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
            ON CONFLICT (id) DO UPDATE SET state=EXCLUDED.state, driver=EXCLUDED.driver, driver_trip_id=EXCLUDED.driver_trip_id,
              pickup_code=EXCLUDED.pickup_code, events=EXCLUDED.events`,
           [doc.id, doc.riderId, doc.riderPhone, doc.quoteId ?? null, j(doc.pickup), j(doc.dropoff), doc.fare, doc.currency, doc.paymentMethod, doc.state, doc.driver ? j(doc.driver) : null, doc.driverTripId ?? null, doc.pickupCode ?? null, j(doc.events ?? []), doc.createdAt],
         );
-        return;
       case 'driver_trip':
-        void run(
+        return run(
           `INSERT INTO driver_trips (id, ride_id, driver_id, rider_name, pickup, dropoff, fare, currency, pickup_code, state, events, created_at)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
            ON CONFLICT (id) DO UPDATE SET state=EXCLUDED.state, events=EXCLUDED.events`,
           [doc.id, doc.rideId, doc.driverId, doc.riderName, j(doc.pickup), j(doc.dropoff), doc.fare, doc.currency, doc.pickupCode, doc.state, j(doc.events ?? []), doc.createdAt],
         );
-        return;
       case 'driver_status':
-        void run(
+        return run(
           `INSERT INTO driver_availability (driver_id, online, updated_at) VALUES ($1,$2,now())
            ON CONFLICT (driver_id) DO UPDATE SET online=EXCLUDED.online, updated_at=now()`,
           [doc.driverId, doc.online],
         );
-        return;
       case 'driver_rejection':
-        void run('INSERT INTO driver_rejections (driver_id, ride_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [doc.driverId, doc.rideId]);
-        return;
+        return run('INSERT INTO driver_rejections (driver_id, ride_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [doc.driverId, doc.rideId]);
       case 'driver_shift':
-        void run(
+        return run(
           `INSERT INTO driver_shifts (id, driver_id, started_at, ended_at, online) VALUES ($1,$2,$3,$4,$5)
            ON CONFLICT (id) DO UPDATE SET ended_at=EXCLUDED.ended_at, online=EXCLUDED.online`,
           [doc.id, doc.driverId, doc.startedAt, doc.endedAt ?? null, doc.online],
         );
-        return;
       case 'payment':
-        void run(
+        return run(
           `INSERT INTO payments (id, ride_id, rider_id, amount, currency, method, status, checkout_request_id, merchant_request_id, customer_message, receipt, created_at, updated_at)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
            ON CONFLICT (id) DO UPDATE SET status=EXCLUDED.status, receipt=EXCLUDED.receipt, updated_at=EXCLUDED.updated_at`,
           [doc.id, doc.rideId, doc.riderId, doc.amount, doc.currency, doc.method, doc.status, doc.checkoutRequestId ?? null, doc.merchantRequestId ?? null, doc.customerMessage ?? null, doc.receipt ?? null, doc.createdAt, doc.updatedAt],
         );
-        return;
       case 'safety_contact':
-        void run(
+        return run(
           `INSERT INTO safety_contacts (id, rider_id, name, phone, relationship, created_at) VALUES ($1,$2,$3,$4,$5,$6)
            ON CONFLICT (id) DO NOTHING`,
           [doc.id, doc.riderId, doc.name, doc.phone, doc.relationship ?? null, doc.createdAt],
         );
-        return;
       case 'safety_incident':
-        void run(
+        return run(
           `INSERT INTO safety_incidents (id, rider_id, ride_id, type, state, lat, lng, note, contacts, events, created_at)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
            ON CONFLICT (id) DO UPDATE SET state=EXCLUDED.state, events=EXCLUDED.events`,
           [doc.id, doc.riderId, doc.rideId ?? null, doc.type ?? 'SOS', doc.state, doc.lat ?? null, doc.lng ?? null, doc.note ?? null, j(doc.contacts ?? []), j(doc.events ?? []), doc.createdAt],
         );
-        return;
       case 'scheduled_ride':
-        void run(
+        return run(
           `INSERT INTO scheduled_rides (id, rider_id, rider_phone, pickup, dropoff, scheduled_at, fare, currency, payment_method, state, series_id, activated_ride_id, created_at)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
            ON CONFLICT (id) DO UPDATE SET state=EXCLUDED.state, series_id=EXCLUDED.series_id, activated_ride_id=EXCLUDED.activated_ride_id`,
           [doc.id, doc.riderId, doc.riderPhone, j(doc.pickup), j(doc.dropoff), doc.scheduledAt, doc.fare, doc.currency, doc.paymentMethod, doc.status, doc.seriesId ?? null, doc.activatedRideId ?? null, doc.createdAt],
         );
-        return;
       case 'schedule_series':
-        void run(
+        return run(
           `INSERT INTO schedule_series (id, rider_id, rider_phone, pickup, dropoff, weekdays, time_of_day, start_date, end_date, fare, currency, payment_method, state, occurrences, created_at)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
            ON CONFLICT (id) DO UPDATE SET state=EXCLUDED.state, occurrences=EXCLUDED.occurrences`,
           [doc.id, doc.riderId, doc.riderPhone, j(doc.pickup), j(doc.dropoff), doc.weekdays, doc.timeOfDay, doc.startDate, doc.endDate, doc.fare, doc.currency, doc.paymentMethod, doc.status, j(doc.occurrences ?? []), doc.createdAt],
         );
-        return;
       default:
-        return;
+        return run(
+          `INSERT INTO domain_documents (domain, id, doc, updated_at) VALUES ($1,$2,$3,now())
+           ON CONFLICT (domain, id) DO UPDATE SET doc = EXCLUDED.doc, updated_at = now()`,
+          [domain, id, j(doc)],
+        );
     }
   }
 

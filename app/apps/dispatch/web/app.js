@@ -6,7 +6,7 @@ const TOKEN_KEY = 'uko_dispatch_token';
 let token = params.get('token') || localStorage.getItem(TOKEN_KEY) || '';
 let currentView = params.get('view') || 'overview';
 let refreshTimer = null;
-let state = { metrics: null, rides: [], incidents: [], scheduled: [], series: [], audit: [], documents: [], ready: null, system: null, alerts: null, reconciliation: null };
+let state = { metrics: null, rides: [], incidents: [], scheduled: [], series: [], audit: [], documents: [], ready: null, system: null, alerts: null, reconciliation: null, drivers: [] };
 
 const $ = (id) => document.getElementById(id);
 
@@ -56,7 +56,7 @@ function setView(view) {
   document.querySelectorAll('.nav-item').forEach((el) => el.classList.toggle('active', el.dataset.view === view));
   document.querySelectorAll('.view').forEach((el) => el.classList.add('hidden'));
   $('view-' + view).classList.remove('hidden');
-  $('view-title').textContent = { overview: 'Overview', rides: 'Rides', incidents: 'Incidents', scheduled: 'Scheduled', audit: 'Audit', system: 'System', documents: 'Documents', money: 'Money' }[view] || 'Overview';
+  $('view-title').textContent = { overview: 'Overview', rides: 'Rides', incidents: 'Incidents', scheduled: 'Scheduled', audit: 'Audit', system: 'System', documents: 'Documents', money: 'Money', drivers: 'Drivers' }[view] || 'Overview';
 }
 
 function renderMetrics(metrics) {
@@ -188,6 +188,112 @@ function documentRows(documents) {
   </tbody></table>`;
 }
 
+
+function driverRows(drivers) {
+  const list = drivers || [];
+  if (!list.length) return '<div class="empty">No drivers yet. Use “Create driver” to add one.</div>';
+  return `<table><thead><tr><th>Name</th><th>Phone</th><th>Vehicle</th><th>Plate</th><th>Rating</th><th>Status</th><th></th></tr></thead><tbody>
+    ${list.map((d) => `<tr>
+      <td>${escapeHtml(d.name)}</td>
+      <td>${escapeHtml(d.phone || '—')}</td>
+      <td>${escapeHtml(d.vehicle || '—')}</td>
+      <td>${escapeHtml(d.plate || '—')}</td>
+      <td>${escapeHtml(d.rating ?? '—')} ★</td>
+      <td><span class="chip ${d.active ? 'COMPLETED' : 'CANCELLED'}">${d.active ? 'Active' : 'Inactive'}</span></td>
+      <td><div class="row-actions">
+        <button class="link-button" data-edit-driver="${escapeHtml(d.driverId)}">Edit</button>
+        <button class="link-button" data-toggle-driver="${escapeHtml(d.driverId)}" data-active="${d.active ? '1' : '0'}">${d.active ? 'Deactivate' : 'Activate'}</button>
+      </div></td>
+    </tr>`).join('')}
+  </tbody></table>`;
+}
+
+function driverFormModal(driver) {
+  const d = driver || {};
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.id = 'driver-modal';
+  overlay.innerHTML = `
+    <div class="modal">
+      <h3>${driver ? 'Edit driver' : 'Create driver'}</h3>
+      <div class="field"><label>Name</label><input type="text" id="df-name" value="${escapeHtml(d.name || '')}"></div>
+      <div class="field"><label>Phone</label><input type="tel" id="df-phone" value="${escapeHtml(d.phone || '')}" placeholder="+2547XXXXXXXXX"></div>
+      <div class="field"><label>Vehicle</label><input type="text" id="df-vehicle" value="${escapeHtml(d.vehicle || 'Bajaj Boxer')}"></div>
+      <div class="field"><label>Plate</label><input type="text" id="df-plate" value="${escapeHtml(d.plate || '')}"></div>
+      <div class="field"><label>Rating</label><input type="number" id="df-rating" min="1" max="5" step="0.1" value="${escapeHtml(d.rating ?? 4.5)}"></div>
+      <div class="field"><label>ETA (min)</label><input type="number" id="df-eta" min="1" max="120" value="${escapeHtml(d.etaMin ?? 2)}"></div>
+      <p class="error" id="df-error"></p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" data-close-driver-modal>Cancel</button>
+        <button class="btn btn-primary" id="df-save" style="width:auto;margin:0;">${driver ? 'Save changes' : 'Create driver'}</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  overlay.querySelector('[data-close-driver-modal]').onclick = () => overlay.remove();
+  overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+  overlay.querySelector('#df-save').onclick = async () => {
+    const err = overlay.querySelector('#df-error');
+    err.textContent = '';
+    const body = {
+      name: overlay.querySelector('#df-name').value.trim(),
+      phone: overlay.querySelector('#df-phone').value.trim(),
+      vehicle: overlay.querySelector('#df-vehicle').value.trim(),
+      plate: overlay.querySelector('#df-plate').value.trim(),
+      rating: parseFloat(overlay.querySelector('#df-rating').value) || 4.5,
+      etaMin: parseInt(overlay.querySelector('#df-eta').value, 10) || 2,
+    };
+    if (!body.name || !body.phone || !body.plate) {
+      err.textContent = 'Name, phone and plate are required.';
+      return;
+    }
+    try {
+      if (driver) {
+        await api(`/dispatch/drivers/${encodeURIComponent(driver.driverId)}`, { method: 'PATCH', body: JSON.stringify(body) });
+      } else {
+        await api('/dispatch/drivers', { method: 'POST', body: JSON.stringify(body) });
+      }
+      overlay.remove();
+      refresh();
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  };
+}
+
+function bindDriverActions() {
+  const create = $('btn-create-driver');
+  if (create) create.onclick = () => driverFormModal(null);
+
+  document.querySelectorAll('[data-edit-driver]').forEach((el) => {
+    el.onclick = () => {
+      const driver = (state.drivers || []).find((d) => d.driverId === el.dataset.editDriver);
+      if (driver) driverFormModal(driver);
+    };
+  });
+
+  document.querySelectorAll('[data-toggle-driver]').forEach((el) => {
+    el.onclick = async () => {
+      const active = el.dataset.active === '1';
+      if (!confirm(active ? 'Deactivate this driver?' : 'Activate this driver?')) return;
+      try {
+        await api(`/dispatch/drivers/${encodeURIComponent(el.dataset.toggleDriver)}/active`, {
+          method: 'POST',
+          body: JSON.stringify({ active: !active }),
+        });
+        refresh();
+      } catch (e) {
+        alert(e.message);
+      }
+    };
+  });
+}
+
+function renderDrivers() {
+  const box = $('drivers-table');
+  if (box) box.innerHTML = driverRows(state.drivers);
+  bindDriverActions();
+}
+
 function renderSystem() {
   const ready = state.ready || {};
   const system = state.system || {};
@@ -230,6 +336,7 @@ function render() {
   $('series-table').innerHTML = seriesRows(state.series);
   $('audit-table').innerHTML = auditRows(state.audit);
   $('documents-table').innerHTML = documentRows(state.documents);
+  renderDrivers();
   renderMoney();
   renderSystem();
   $('last-updated').textContent = 'Updated ' + new Date().toLocaleTimeString('en-GB', { timeZone: 'Africa/Nairobi', hour12: false });
@@ -267,7 +374,7 @@ function bindActions() {
 async function refresh() {
   if (!token) return;
   try {
-    const [overview, rides, incidents, scheduled, audit, documents, reconciliation, ready, system, alerts] = await Promise.all([
+    const [overview, rides, incidents, scheduled, audit, documents, reconciliation, ready, system, alerts, drivers] = await Promise.all([
       api('/dispatch/overview'),
       api('/dispatch/rides'),
       api('/dispatch/incidents'),
@@ -278,6 +385,7 @@ async function refresh() {
       api('/health/ready'),
       api('/metrics'),
       api('/health/alerts'),
+      api('/dispatch/drivers'),
     ]);
     state.metrics = overview.metrics;
     state.rides = rides.rides || [];
@@ -290,6 +398,7 @@ async function refresh() {
     state.ready = ready;
     state.system = system;
     state.alerts = alerts;
+    state.drivers = drivers.drivers || [];
     render();
   } catch (err) {
     if (/401|ACCESS|invalid/i.test(err.message)) {

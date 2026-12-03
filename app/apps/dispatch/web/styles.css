@@ -133,3 +133,14 @@ tr:last-child td { border-bottom: none; }
   #documents-table table th:nth-child(4), #documents-table table td:nth-child(4) { display: none; }
   .route { word-break: break-word; }
 }
+
+/* Driver management modal */
+.modal-overlay { position: fixed; inset: 0; background: rgba(8,34,43,.55); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+.modal { background: var(--card); border-radius: 16px; padding: 22px; width: 100%; max-width: 460px; max-height: 90vh; overflow-y: auto; box-shadow: 0 24px 60px rgba(0,0,0,.3); }
+.modal h3 { margin: 0 0 16px; font-size: 18px; }
+.modal .field { margin-bottom: 12px; }
+.modal .field label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+.modal .field input { width: 100%; padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; background: #fbfdfc; outline: none; }
+.modal .field input:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(12,140,134,.12); }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+.modal-actions .btn { width: auto; margin: 0; }

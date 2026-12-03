@@ -341,6 +341,101 @@ export class DriverService implements OnModuleInit {
     };
   }
 
+  /** Admin: create a new driver account */
+  async createDriver(data: {
+    phone: string;
+    name: string;
+    vehicle: string;
+    plate: string;
+    rating?: number;
+    etaMin?: number;
+  }): Promise<{ driverId: string; phone: string; name: string }> {
+    const driverId = `drv_${randomUUID()}`;
+    const profile = {
+      driverId,
+      phone: data.phone,
+      name: data.name,
+      vehicle: data.vehicle,
+      plate: data.plate,
+      rating: data.rating ?? 4.5,
+      etaMin: data.etaMin ?? 2,
+      active: true,
+      createdAt: new Date().toISOString(),
+    };
+    await this.persistence.persist('driver_profile', driverId, profile);
+    return { driverId, phone: data.phone, name: data.name };
+  }
+
+  /** Admin: list all drivers */
+  async listDrivers(): Promise<Array<{
+    driverId: string;
+    phone: string;
+    name: string;
+    vehicle: string;
+    plate: string;
+    rating: number;
+    etaMin: number;
+    active: boolean;
+    createdAt: string;
+  }>> {
+    const all = await this.persistence.load<any>('driver_profile');
+    return Array.from(all.values()).map((d: any) => ({
+      driverId: d.driverId,
+      phone: d.phone ?? '',
+      name: d.name,
+      vehicle: d.vehicle,
+      plate: d.plate,
+      rating: d.rating ?? 4.5,
+      etaMin: d.etaMin ?? 2,
+      active: d.active ?? true,
+      createdAt: d.createdAt,
+    }));
+  }
+
+  /** Admin: update driver details */
+  async updateDriver(driverId: string, data: Partial<{
+    name: string;
+    vehicle: string;
+    plate: string;
+    rating: number;
+    etaMin: number;
+    active: boolean;
+  }>): Promise<{ success: boolean }> {
+    const all = await this.persistence.load<any>('driver_profile');
+    const existing = all.get(driverId);
+    if (!existing) throw new NotFoundException({ code: 'DRIVER_NOT_FOUND' });
+    await this.persistence.persist('driver_profile', driverId, { ...existing, ...data });
+    return { success: true };
+  }
+
+  /** Admin: deactivate/activate driver */
+  async setDriverActive(driverId: string, active: boolean): Promise<{ success: boolean }> {
+    const all = await this.persistence.load<any>('driver_profile');
+    const existing = all.get(driverId);
+    if (!existing) throw new NotFoundException({ code: 'DRIVER_NOT_FOUND' });
+    await this.persistence.persist('driver_profile', driverId, { ...existing, active });
+    if (!active) {
+      this.online.set(driverId, false);
+      await this.persistence.persist('driver_status', driverId, { driverId, online: false });
+    }
+    return { success: true };
+  }
+
+  /** Admin: delete driver (soft delete) */
+  async deleteDriver(driverId: string): Promise<{ success: boolean }> {
+    const all = await this.persistence.load<any>('driver_profile');
+    const existing = all.get(driverId);
+    if (!existing) throw new NotFoundException({ code: 'DRIVER_NOT_FOUND' });
+    await this.persistence.persist('driver_profile', driverId, { ...existing, active: false });
+    this.online.delete(driverId);
+    this.rejected.delete(driverId);
+    this.trips.delete(driverId);
+    for (const [id, shift] of this.shifts.entries()) {
+      if (shift.driverId === driverId) this.shifts.delete(id);
+    }
+    return { success: true };
+  }
+
   private driverProfile(driverId: string) {
     return {
       driverId,
@@ -353,6 +448,7 @@ export class DriverService implements OnModuleInit {
     };
   }
 }
+
 
 function todayBounds(): { start: number; end: number } {
   const now = new Date();

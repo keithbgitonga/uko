@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Headers, Param, Post, Query, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Headers, Param, Patch, Post, Query, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { BookingService } from '../booking/booking.service';
@@ -170,6 +170,77 @@ export class DispatchController {
   async scheduled(@Headers('authorization') authHeader?: string) {
     await this.requireOps(authHeader);
     return { scheduledRides: this.scheduling.allScheduledRides(), series: this.scheduling.allSeries() };
+  }
+
+  @Get('drivers')
+  async drivers(@Headers('authorization') authHeader?: string) {
+    await this.requireOps(authHeader);
+    return { drivers: await this.driver.listDrivers() };
+  }
+
+  @Post('drivers')
+  async createDriver(
+    @Headers('authorization') authHeader: string | undefined,
+    @Body() body: {
+      name: string;
+      phone: string;
+      vehicle: string;
+      plate: string;
+      rating?: number;
+      etaMin?: number;
+      active?: boolean;
+    },
+  ) {
+    const actor = await this.requireOps(authHeader);
+    const driver = await this.driver.createDriver({
+      phone: body.phone,
+      name: body.name,
+      vehicle: body.vehicle,
+      plate: body.plate,
+      rating: body.rating,
+      etaMin: body.etaMin,
+    });
+    this.audit.record(actor, 'driver.create', 'driver', driver.driverId, { name: body.name, phone: body.phone });
+    return { driver };
+  }
+
+  @Patch('drivers/:id')
+  async updateDriver(
+    @Headers('authorization') authHeader: string | undefined,
+    @Param('id') id: string,
+    @Body() body: {
+      name?: string;
+      vehicle?: string;
+      plate?: string;
+      rating?: number;
+      etaMin?: number;
+      active?: boolean;
+    },
+  ) {
+    const actor = await this.requireOps(authHeader);
+    const result = await this.driver.updateDriver(id, body);
+    this.audit.record(actor, 'driver.update', 'driver', id, body);
+    return result;
+  }
+
+  @Post('drivers/:id/active')
+  async setDriverActive(
+    @Headers('authorization') authHeader: string | undefined,
+    @Param('id') id: string,
+    @Body() body: { active: boolean },
+  ) {
+    const actor = await this.requireOps(authHeader);
+    const result = await this.driver.setDriverActive(id, body.active);
+    this.audit.record(actor, 'driver.active', 'driver', id, { active: body.active });
+    return result;
+  }
+
+  @Delete('drivers/:id')
+  async deleteDriver(@Headers('authorization') authHeader: string | undefined, @Param('id') id: string) {
+    const actor = await this.requireOps(authHeader);
+    const result = await this.driver.deleteDriver(id);
+    this.audit.record(actor, 'driver.delete', 'driver', id, {});
+    return result;
   }
 
   private async requireOps(authHeader?: string) {

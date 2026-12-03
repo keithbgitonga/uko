@@ -38,6 +38,7 @@
         <button class="nav-item" data-view="scheduled">Scheduled</button>
         <button class="nav-item" data-view="money">Money</button>
         <button class="nav-item" data-view="documents">Documents</button>
+        <button class="nav-item" data-view="drivers">Drivers</button>
         <button class="nav-item" data-view="audit">Audit</button>
         <button class="nav-item" data-view="system">System</button>
       </nav>
@@ -92,6 +93,16 @@
 
       <section id="view-documents" class="view hidden">
         <div class="panel"><h3>Driver documents</h3><div id="documents-table"></div></div>
+      </section>
+
+      <section id="view-drivers" class="view hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Driver Accounts</h3>
+            <button class="btn btn-primary" id="btn-create-driver" style="width:auto;margin:0;">+ Create driver</button>
+          </div>
+          <div id="drivers-table"></div>
+        </div>
       </section>
 
       <section id="view-system" class="view hidden">
