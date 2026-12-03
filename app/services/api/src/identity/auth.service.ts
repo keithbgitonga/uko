@@ -34,6 +34,7 @@ interface OtpRecord {
 @Injectable()
 export class AuthService {
   private readonly otps = new Map<string, OtpRecord>();
+  private readonly dynamicTestPhones = new Set<string>();
   private readonly memoryUsersByPhone = new Map<string, DevUser>();
   private readonly memoryRefreshTokens = new Map<string, { userId: string; expiresAt: number }>();
 
@@ -50,7 +51,17 @@ export class AuthService {
   private testCodeFor(phone: string): string | null {
     const code = this.config.get<string>('testOtp') ?? '';
     const phones = this.config.get<string[]>('testPhones') ?? [];
-    return code && phones.includes(phone) ? code : null;
+    return code && (phones.includes(phone) || this.dynamicTestPhones.has(phone)) ? code : null;
+  }
+
+  /**
+   * Admin-created drivers: ensure a login user exists for this phone and allow
+   * the pilot test OTP so the driver can sign in to the driver app immediately.
+   */
+  async ensureDriverLogin(phone: string, name: string): Promise<DevUser> {
+    const user = this.usePostgres ? await this.upsertUser(phone, name) : this.memoryUser(phone, name);
+    if (this.config.get<string>('testOtp')) this.dynamicTestPhones.add(phone);
+    return user;
   }
 
   private testNameFor(phone: string): string | null {

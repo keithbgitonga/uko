@@ -199,7 +199,8 @@ function driverRows(drivers) {
       <td>${escapeHtml(d.vehicle || '—')}</td>
       <td>${escapeHtml(d.plate || '—')}</td>
       <td>${escapeHtml(d.rating ?? '—')} ★</td>
-      <td><span class="chip ${d.active ? 'COMPLETED' : 'CANCELLED'}">${d.active ? 'Active' : 'Inactive'}</span></td>
+      <td><span class="chip ${d.active ? 'COMPLETED' : 'CANCELLED'}">${d.active ? 'Active' : 'Inactive'}</span>
+        ${d.userId ? '<div class="muted small">login linked</div>' : '<div class="muted small">no login</div>'}</td>
       <td><div class="row-actions">
         <button class="link-button" data-edit-driver="${escapeHtml(d.driverId)}">Edit</button>
         <button class="link-button" data-toggle-driver="${escapeHtml(d.driverId)}" data-active="${d.active ? '1' : '0'}">${d.active ? 'Deactivate' : 'Activate'}</button>

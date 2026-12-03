@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { DocumentsService } from '../documents/documents.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PersistenceService } from '../persistence/persistence.service';
+import { AuthService } from '../identity/auth.service';
 
 export interface DriverOffer {
   id: string;
@@ -62,6 +63,7 @@ export class DriverService implements OnModuleInit {
     private readonly notifications: NotificationsService,
     private readonly documents: DocumentsService,
     private readonly config: ConfigService,
+    private readonly auth: AuthService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -349,10 +351,13 @@ export class DriverService implements OnModuleInit {
     plate: string;
     rating?: number;
     etaMin?: number;
-  }): Promise<{ driverId: string; phone: string; name: string }> {
+  }): Promise<{ driverId: string; userId: string; phone: string; name: string }> {
     const driverId = `drv_${randomUUID()}`;
+    // Create/link the login user so this driver can sign in to the driver app.
+    const user = await this.auth.ensureDriverLogin(data.phone, data.name);
     const profile = {
       driverId,
+      userId: user.id,
       phone: data.phone,
       name: data.name,
       vehicle: data.vehicle,
@@ -363,12 +368,13 @@ export class DriverService implements OnModuleInit {
       createdAt: new Date().toISOString(),
     };
     await this.persistence.persist('driver_profile', driverId, profile);
-    return { driverId, phone: data.phone, name: data.name };
+    return { driverId, userId: user.id, phone: data.phone, name: data.name };
   }
 
   /** Admin: list all drivers */
   async listDrivers(): Promise<Array<{
     driverId: string;
+    userId?: string;
     phone: string;
     name: string;
     vehicle: string;
@@ -381,6 +387,7 @@ export class DriverService implements OnModuleInit {
     const all = await this.persistence.load<any>('driver_profile');
     return Array.from(all.values()).map((d: any) => ({
       driverId: d.driverId,
+      userId: d.userId,
       phone: d.phone ?? '',
       name: d.name,
       vehicle: d.vehicle,
