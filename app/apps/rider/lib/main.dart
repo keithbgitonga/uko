@@ -1404,6 +1404,7 @@ class _BookingPageState extends State<BookingPage> {
   RouteResult? _route;
   Timer? _searchDebounce;
   final _scroll = ScrollController();
+  final MapController _mapController = MapController();
   bool _locating = true;
   Quote? _quote;
   bool _busy = false;
@@ -1528,8 +1529,35 @@ class _BookingPageState extends State<BookingPage> {
         _dropoffPlace = place;
         _dropoffSuggestions = const [];
       }
+      _error = null;
     });
+    _focusMapOnPlace(place);
     _refreshRoute();
+  }
+
+  /// Move/zoom the booking map so the chosen place is clearly visible.
+  void _focusMapOnPlace(PlaceSuggestion place) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      try {
+        _mapController.move(LatLng(place.lat, place.lng), 15.5);
+      } catch (_) {
+        // map may not be ready yet; the route fit will handle it
+      }
+    });
+  }
+
+  /// Resolve free text to a place when the rider types without tapping a suggestion.
+  Future<PlaceSuggestion?> _resolveTypedDropoff() async {
+    final text = _dropoff.text.trim();
+    if (text.isEmpty) return null;
+    try {
+      final anchor = _pickupPlace;
+      final places = await widget.api.searchPlaces(text, lat: anchor?.lat, lng: anchor?.lng);
+      if (places.isEmpty) return null;
+      return places.first;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _refreshRoute() async {
@@ -1584,6 +1612,27 @@ class _BookingPageState extends State<BookingPage> {
   }
 
   Future<void> _getQuote() async {
+    // If the rider typed a destination but didn't tap a suggestion, resolve it now.
+    if (_dropoffPlace == null && _dropoff.text.trim().isNotEmpty) {
+      setState(() { _busy = true; _error = null; });
+      final resolved = await _resolveTypedDropoff();
+      if (!mounted) return;
+      if (resolved == null) {
+        setState(() {
+          _busy = false;
+          _error = 'We could not find "${_dropoff.text.trim()}". Pick a suggestion from the list.';
+        });
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _dropoff.text = resolved.name;
+        _dropoffPlace = resolved;
+        _dropoffSuggestions = const [];
+      });
+      _focusMapOnPlace(resolved);
+      await _refreshRoute();
+    }
     if (_pickup.text.trim().isEmpty || _dropoff.text.trim().isEmpty) {
       setState(() => _error = 'Enter both pickup and drop-off');
       return;
@@ -1651,6 +1700,7 @@ class _BookingPageState extends State<BookingPage> {
                       width: double.infinity,
                       child: Stack(children: [
                         Positioned.fill(child: UkoMap(
+                          mapController: _mapController,
                           pickup: _pickup.text,
                           dropoff: _dropoff.text,
                           pickupPoint: _pickupPlace == null ? null : LatLng(_pickupPlace!.lat, _pickupPlace!.lng),
@@ -1713,6 +1763,28 @@ class _BookingPageState extends State<BookingPage> {
                   ),
                   if (_dropoffSuggestions.isNotEmpty)
                     _PlaceSuggestions(places: _dropoffSuggestions, onSelected: (place) => _selectPlace(place, false)),
+                  if (_dropoffPlace != null) ...[
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      const Icon(Icons.check_circle, size: 16, color: Color(0xFF0C8C86)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Destination set · ${_dropoffPlace!.address}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF5C7077)),
+                        ),
+                      ),
+                      IconButton(
+                        key: const Key('recenter_dropoff'),
+                        tooltip: 'Show on map',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.center_focus_strong, size: 18, color: Color(0xFF0C8C86)),
+                        onPressed: () => _focusMapOnPlace(_dropoffPlace!),
+                      ),
+                    ]),
+                  ],
                   if (_dropoffPlace != null)
                     Align(
                       alignment: Alignment.centerRight,
@@ -4245,7 +4317,8 @@ const _ukoDropoff = LatLng(-1.0408, 37.0910);
 /// Real Google map when built with `--dart-define=UKO_REAL_MAPS=true` and a
 /// Maps API key configured; otherwise falls back to the offline stylised map.
 class UkoMap extends StatefulWidget {
-  const UkoMap({super.key, this.hero = false, this.pickup, this.dropoff, this.driverAssigned = false, this.pickupPoint, this.dropoffPoint, this.driverPoint, this.routePoints});
+  const UkoMap({super.key, this.hero = false, this.pickup, this.dropoff, this.driverAssigned = false, this.pickupPoint, this.dropoffPoint, this.driverPoint, this.routePoints, this.mapController});
+  final MapController? mapController;
   final bool hero;
   final String? pickup;
   final String? dropoff;
@@ -4322,6 +4395,7 @@ class _UkoMapState extends State<UkoMap> {
     return Stack(fit: StackFit.expand, children: [
       FlutterMap(
         key: ValueKey('${start.latitude},${start.longitude}-${end.latitude},${end.longitude}-${routePoints?.length ?? 0}'),
+        mapController: widget.mapController,
         options: MapOptions(
           initialCenter: LatLng((start.latitude + end.latitude) / 2, (start.longitude + end.longitude) / 2),
           initialZoom: 12.5,
