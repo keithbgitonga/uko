@@ -1,7 +1,7 @@
 const params = new URLSearchParams(location.search);
 const LOCAL_API = 'http://localhost:3100/v1';
 const API_KEY = 'uko_dispatch_api';
-let apiBase = (params.get('api') || localStorage.getItem(API_KEY) || (['localhost', '127.0.0.1'].includes(location.hostname) ? LOCAL_API : '')).replace(/\/$/, '');
+let apiBase = (params.get('api') || localStorage.getItem(API_KEY) || (['localhost', '127.0.0.1'].includes(location.hostname) ? LOCAL_API : 'https://uko-pilot-api.onrender.com/v1')).replace(/\/$/, '');
 const TOKEN_KEY = 'uko_dispatch_token';
 let token = params.get('token') || localStorage.getItem(TOKEN_KEY) || '';
 let currentView = params.get('view') || 'overview';
@@ -39,7 +39,7 @@ async function api(path, options = {}) {
 function showLogin() {
   $('app').classList.add('hidden');
   $('login').classList.remove('hidden');
-  $('api-base').textContent = apiBase || 'not set';
+  const baseEl = $('api-base'); if (baseEl) baseEl.textContent = apiBase || 'not set';
   if ($('api-input') && !$('api-input').value) $('api-input').value = apiBase;
 }
 
@@ -465,7 +465,7 @@ $('admin-signin').onclick = async () => {
   if (!typed) { $('login-error').textContent = 'Enter the API URL'; return; }
   apiBase = typed;
   localStorage.setItem(API_KEY, apiBase);
-  $('api-base').textContent = apiBase;
+  const baseEl = $('api-base'); if (baseEl) baseEl.textContent = apiBase;
   try {
     const body = await api('/auth/admin-pin', {
       method: 'POST',
@@ -474,34 +474,6 @@ $('admin-signin').onclick = async () => {
     token = body.tokens.accessToken;
     localStorage.setItem(TOKEN_KEY, token);
     $('ops-phone').textContent = `${body.user.phone} · admin`;
-    showApp();
-  } catch (err) { $('login-error').textContent = err.message; }
-};
-
-$('send-code').onclick = async () => {
-  $('login-error').textContent = '';
-  const typed = ($('api-input')?.value || '').trim().replace(/\/$/, '');
-  if (!typed) { $('login-error').textContent = 'Enter the API URL, e.g. https://your-api.onrender.com/v1'; return; }
-  apiBase = typed;
-  localStorage.setItem(API_KEY, apiBase);
-  $('api-base').textContent = apiBase;
-  try {
-    const body = await api('/auth/otp/request', { method: 'POST', body: JSON.stringify({ phone: $('phone').value.trim() }) });
-    $('otp-block').classList.remove('hidden');
-    if (body.dev_code) {
-      $('dev-code').textContent = `dev code: ${body.dev_code}`;
-      $('otp').value = body.dev_code;
-    }
-  } catch (err) { $('login-error').textContent = err.message; }
-};
-
-$('verify').onclick = async () => {
-  $('login-error').textContent = '';
-  try {
-    const body = await api('/auth/otp/verify', { method: 'POST', body: JSON.stringify({ phone: $('phone').value.trim(), code: $('otp').value.trim() }) });
-    token = body.tokens.accessToken;
-    localStorage.setItem(TOKEN_KEY, token);
-    $('ops-phone').textContent = body.user.phone;
     showApp();
   } catch (err) { $('login-error').textContent = err.message; }
 };

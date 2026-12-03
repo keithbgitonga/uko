@@ -144,3 +144,8 @@ tr:last-child td { border-bottom: none; }
 .modal .field input:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(12,140,134,.12); }
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
 .modal-actions .btn { width: auto; margin: 0; }
+
+/* Admin sign-in: compact API disclosure */
+.api-advanced { margin-top: 14px; }
+.api-advanced summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+.api-advanced summary:hover { color: var(--teal); }

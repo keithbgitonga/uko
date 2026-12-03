@@ -11,29 +11,17 @@
     <div class="login-card">
       <div class="brand"><span class="brand-mark">?</span><span class="brand-name">Uko?</span><span class="brand-tag">Dispatch</span></div>
       <h1>Operations console</h1>
-      <p class="muted">Sign in with the ops phone number. This pilot console uses the same OTP login as the rider app; role-based access is next.</p>
-      <label class="field-label">API URL</label>
-      <input id="api-input" class="input" placeholder="https://your-api.example.com/v1" autocomplete="url" />
-      <div id="admin-block">
-        <label class="field-label">Admin phone</label>
-        <input id="admin-phone" class="input" placeholder="0701120574" autocomplete="tel" />
-        <label class="field-label">Admin PIN</label>
-        <input id="admin-pin" class="input" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off" />
-        <button id="admin-signin" class="btn btn-primary" type="button">Sign in as admin</button>
-        <p class="muted small" style="text-align:center;margin:10px 0;">— or sign in with phone + OTP —</p>
-      </div>
-      </div>
+      <p class="muted small">Sign in with your dispatch phone number and PIN.</p>
+      <details class="api-advanced">
+        <summary class="muted small">API server</summary>
+        <input id="api-input" class="input" value="https://uko-pilot-api.onrender.com/v1" placeholder="https://your-api.example.com/v1" autocomplete="url" />
+      </details>
       <label class="field-label">Phone</label>
-      <input id="phone" class="input" value="+254700000010" autocomplete="tel" />
-      <p class="muted small">Pilot test login: <strong>+254700000010</strong> · OTP <strong>123456</strong></p>
-      <button id="send-code" class="btn btn-primary">Send code</button>
-      <div id="otp-block" class="hidden">
-        <label class="field-label">Code <span id="dev-code" class="dev-code"></span></label>
-        <input id="otp" class="input" inputmode="numeric" maxlength="6" placeholder="6-digit code" />
-        <button id="verify" class="btn btn-primary">Open console</button>
-      </div>
+      <input id="admin-phone" class="input" placeholder="07XX XXX XXX" autocomplete="tel" inputmode="tel" />
+      <label class="field-label">PIN</label>
+      <input id="admin-pin" class="input" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off" />
+      <button id="admin-signin" class="btn btn-primary" type="button">Sign in</button>
       <p id="login-error" class="error"></p>
-      <p class="muted small">API: <span id="api-base"></span></p>
     </div>
   </div>
 
