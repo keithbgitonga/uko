@@ -9,6 +9,7 @@ import { PaymentsService } from '../payments/payments.service';
 import { AuditService } from './audit.service';
 import { SafetyService } from '../safety/safety.service';
 import { SchedulingService } from '../scheduling/scheduling.service';
+import { AccountsService } from '../accounts/accounts.service';
 
 @ApiTags('dispatch')
 @ApiBearerAuth()
@@ -24,6 +25,7 @@ export class DispatchController {
     private readonly documents: DocumentsService,
     private readonly payments: PaymentsService,
     private readonly config: ConfigService,
+    private readonly accounts: AccountsService,
   ) {}
 
   @Get('overview')
@@ -170,6 +172,45 @@ export class DispatchController {
   async scheduled(@Headers('authorization') authHeader?: string) {
     await this.requireOps(authHeader);
     return { scheduledRides: this.scheduling.allScheduledRides(), series: this.scheduling.allSeries() };
+  }
+
+  @Get('accounts')
+  async accountsList(@Headers('authorization') authHeader?: string) {
+    await this.requireOps(authHeader);
+    const accounts = await this.accounts.list();
+    const known = new Set(accounts.map((a) => a.userId));
+    // Riders who booked before self sign-up existed still appear on the dashboard.
+    const rideCounts = new Map<string, { phone: string; rides: number }>();
+    for (const ride of this.booking.allRides()) {
+      const entry = rideCounts.get(ride.riderId) ?? { phone: ride.riderPhone, rides: 0 };
+      entry.rides += 1;
+      rideCounts.set(ride.riderId, entry);
+    }
+    for (const [userId, info] of rideCounts.entries()) {
+      if (known.has(userId)) continue;
+      accounts.push({
+        id: `ra_ride_${userId}`,
+        userId,
+        name: `Rider ${info.phone.slice(-4)}`,
+        phone: info.phone,
+        status: 'active',
+        createdAt: new Date().toISOString(),
+        signupSource: 'booking',
+      });
+    }
+    return { accounts };
+  }
+
+  @Post('accounts/:id/status')
+  async setAccountStatus(
+    @Headers('authorization') authHeader: string | undefined,
+    @Param('id') id: string,
+    @Body() body: { status: 'active' | 'suspended' },
+  ) {
+    const actor = await this.requireOps(authHeader);
+    const account = await this.accounts.setStatus(id, body.status);
+    this.audit.record(actor, 'account.status', 'rider_account', id, { status: body.status });
+    return { account };
   }
 
   @Get('drivers')

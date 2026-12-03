@@ -9,6 +9,7 @@ import { DiagnosticsModule } from './diagnostics/diagnostics.module';
 import { DispatchModule } from './dispatch/dispatch.module';
 import { DocumentsModule } from './documents/documents.module';
 import { DriverModule } from './driver/driver.module';
+import { AccountsModule } from './accounts/accounts.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ObservabilityModule } from './observability/observability.module';
 import { PaymentsModule } from './payments/payments.module';
@@ -34,6 +35,7 @@ import { RoutesModule } from './routes/routes.module';
     DispatchModule,
     DocumentsModule,
     DriverModule,
+    AccountsModule,
     NotificationsModule,
     ObservabilityModule,
     PaymentsModule,

@@ -6,7 +6,7 @@ const TOKEN_KEY = 'uko_dispatch_token';
 let token = params.get('token') || localStorage.getItem(TOKEN_KEY) || '';
 let currentView = params.get('view') || 'overview';
 let refreshTimer = null;
-let state = { metrics: null, rides: [], incidents: [], scheduled: [], series: [], audit: [], documents: [], ready: null, system: null, alerts: null, reconciliation: null, drivers: [] };
+let state = { metrics: null, rides: [], incidents: [], scheduled: [], series: [], audit: [], documents: [], ready: null, system: null, alerts: null, reconciliation: null, drivers: [], accounts: [] };
 
 const $ = (id) => document.getElementById(id);
 
@@ -56,7 +56,7 @@ function setView(view) {
   document.querySelectorAll('.nav-item').forEach((el) => el.classList.toggle('active', el.dataset.view === view));
   document.querySelectorAll('.view').forEach((el) => el.classList.add('hidden'));
   $('view-' + view).classList.remove('hidden');
-  $('view-title').textContent = { overview: 'Overview', rides: 'Rides', incidents: 'Incidents', scheduled: 'Scheduled', audit: 'Audit', system: 'System', documents: 'Documents', money: 'Money', drivers: 'Drivers' }[view] || 'Overview';
+  $('view-title').textContent = { overview: 'Overview', rides: 'Rides', incidents: 'Incidents', scheduled: 'Scheduled', audit: 'Audit', system: 'System', documents: 'Documents', money: 'Money', drivers: 'Drivers', accounts: 'Accounts' }[view] || 'Overview';
 }
 
 function renderMetrics(metrics) {
@@ -304,6 +304,42 @@ function renderDrivers() {
   bindDriverActions();
 }
 
+
+function accountRows(accounts) {
+  const list = accounts || [];
+  if (!list.length) return '<div class="empty">No rider accounts yet.</div>';
+  return `<table><thead><tr><th>Joined</th><th>Name</th><th>Phone</th><th>Source</th><th>Status</th><th></th></tr></thead><tbody>
+    ${list.map((a) => `<tr>
+      <td>${escapeHtml(fmtWhen(a.createdAt))}</td>
+      <td>${escapeHtml(a.name)}</td>
+      <td>${escapeHtml(a.phone)}</td>
+      <td>${escapeHtml(a.signupSource === 'self_signup' ? 'Self sign-up' : 'Booking')}</td>
+      <td><span class="chip ${a.status === 'active' ? 'COMPLETED' : 'CANCELLED'}">${escapeHtml(a.status)}</span></td>
+      <td><div class="row-actions">
+        <button class="link-button" data-toggle-account="${escapeHtml(a.id)}" data-status="${escapeHtml(a.status)}">${a.status === 'active' ? 'Suspend' : 'Reactivate'}</button>
+      </div></td>
+    </tr>`).join('')}
+  </tbody></table>`;
+}
+
+function renderAccounts() {
+  const box = $('accounts-table');
+  if (box) box.innerHTML = accountRows(state.accounts);
+  document.querySelectorAll('[data-toggle-account]').forEach((el) => {
+    el.onclick = async () => {
+      const next = el.dataset.status === 'active' ? 'suspended' : 'active';
+      if (!confirm(`Set this account to ${next}?`)) return;
+      try {
+        await api(`/dispatch/accounts/${encodeURIComponent(el.dataset.toggleAccount)}/status`, {
+          method: 'POST',
+          body: JSON.stringify({ status: next }),
+        });
+        refresh();
+      } catch (e) { alert(e.message); }
+    };
+  });
+}
+
 function renderSystem() {
   const ready = state.ready || {};
   const system = state.system || {};
@@ -347,6 +383,7 @@ function render() {
   $('audit-table').innerHTML = auditRows(state.audit);
   $('documents-table').innerHTML = documentRows(state.documents);
   renderDrivers();
+  renderAccounts();
   renderMoney();
   renderSystem();
   $('last-updated').textContent = 'Updated ' + new Date().toLocaleTimeString('en-GB', { timeZone: 'Africa/Nairobi', hour12: false });
@@ -384,7 +421,7 @@ function bindActions() {
 async function refresh() {
   if (!token) return;
   try {
-    const [overview, rides, incidents, scheduled, audit, documents, reconciliation, ready, system, alerts, drivers] = await Promise.all([
+    const [overview, rides, incidents, scheduled, audit, documents, reconciliation, ready, system, alerts, drivers, accounts] = await Promise.all([
       api('/dispatch/overview'),
       api('/dispatch/rides'),
       api('/dispatch/incidents'),
@@ -396,6 +433,7 @@ async function refresh() {
       api('/metrics'),
       api('/health/alerts'),
       api('/dispatch/drivers'),
+      api('/dispatch/accounts'),
     ]);
     state.metrics = overview.metrics;
     state.rides = rides.rides || [];
@@ -409,6 +447,7 @@ async function refresh() {
     state.system = system;
     state.alerts = alerts;
     state.drivers = drivers.drivers || [];
+    state.accounts = accounts.accounts || [];
     render();
   } catch (err) {
     if (/401|ACCESS|invalid/i.test(err.message)) {

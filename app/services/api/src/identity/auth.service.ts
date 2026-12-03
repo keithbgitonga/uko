@@ -54,6 +54,11 @@ export class AuthService {
     return code && (phones.includes(phone) || this.dynamicTestPhones.has(phone)) ? code : null;
   }
 
+  /** Rider self sign-up: ensure a login user exists for this phone. */
+  async ensureRiderLogin(phone: string, name: string): Promise<DevUser> {
+    return this.usePostgres ? this.upsertUser(phone, name) : this.memoryUser(phone, name);
+  }
+
   /**
    * Admin-created drivers: ensure a login user exists for this phone and allow
    * the pilot test OTP so the driver can sign in to the driver app immediately.

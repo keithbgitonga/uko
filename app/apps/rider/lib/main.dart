@@ -524,6 +524,19 @@ class ApiClient {
     return session;
   }
 
+  Future<AuthSession> signUp(String name, String phone) async {
+    final json = await _post('/auth/rider-signup', {'name': name, 'phone': phone});
+    final tokens = (json['tokens'] ?? <String, dynamic>{}) as Map<String, dynamic>;
+    final session = AuthSession(
+      accessToken: (tokens['accessToken'] ?? '') as String,
+      refreshToken: (tokens['refreshToken'] ?? '') as String,
+      user: (json['user'] ?? <String, dynamic>{}) as Map<String, dynamic>,
+    );
+    accessToken = session.accessToken;
+    refreshToken = session.refreshToken;
+    return session;
+  }
+
   Future<Map<String, dynamic>> me(String accessToken) async {
     this.accessToken = accessToken;
     final json = await _get('/me');
@@ -919,7 +932,7 @@ class ScheduleSeries {
   );
 }
 
-enum AuthStep { phone, otp, home }
+enum AuthStep { phone, otp, signup, home }
 
 class SignInPage extends StatefulWidget {
   const SignInPage({super.key});
@@ -940,6 +953,7 @@ class _SignInPageState extends State<SignInPage> {
   String? _devCode;
   AuthSession? _session;
   bool _restoring = true;
+  final _name = TextEditingController();
 
   @override
   void initState() {
@@ -999,6 +1013,7 @@ class _SignInPageState extends State<SignInPage> {
     _notificationTapSub?.cancel();
     _phone.dispose();
     _otp.dispose();
+    _name.dispose();
     super.dispose();
   }
 
@@ -1044,6 +1059,34 @@ class _SignInPageState extends State<SignInPage> {
       setState(() { _busy = false; _error = e.message; });
     } catch (e) {
       setState(() { _busy = false; _error = 'Verification failed. $e'; });
+    }
+  }
+
+  Future<void> _signUp() async {
+    final name = _name.text.trim();
+    final phone = _phone.text.trim();
+    if (name.length < 2) {
+      setState(() => _error = 'Enter your name');
+      return;
+    }
+    if (!RegExp(r'^\+[1-9]\d{6,14}$').hasMatch(phone)) {
+      setState(() => _error = 'Enter a phone number in international format, e.g. +254712345678');
+      return;
+    }
+    setState(() { _busy = true; _error = null; });
+    try {
+      final session = await _api.signUp(name, phone);
+      _api.accessToken = session.accessToken;
+      _api.refreshToken = session.refreshToken;
+      await SessionStore.save(session);
+      if (!mounted) return;
+      setState(() { _busy = false; _session = session; _step = AuthStep.home; });
+      unawaited(_registerPush(session));
+      _listenForNotificationTaps();
+    } on ApiException catch (e) {
+      setState(() { _busy = false; _error = e.message; });
+    } catch (e) {
+      setState(() { _busy = false; _error = 'Could not create account. $e'; });
     }
   }
 
@@ -1110,6 +1153,7 @@ class _SignInPageState extends State<SignInPage> {
               child: switch (_step) {
                 AuthStep.phone => _buildPhoneStep(context),
                 AuthStep.otp => _buildOtpStep(context),
+                AuthStep.signup => _buildSignupStep(context),
                 AuthStep.home => const SizedBox.shrink(),
               },
             ),
@@ -1169,6 +1213,65 @@ class _SignInPageState extends State<SignInPage> {
             child: _busy
                 ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                 : const Text('Send code'),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Center(
+          child: TextButton(
+            key: const Key('open_signup'),
+            onPressed: _busy ? null : () => setState(() { _step = AuthStep.signup; _error = null; }),
+            child: const Text("New to Uko? Create an account"),
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text('API: $kApiBase', style: const TextStyle(fontSize: 11, color: Color(0xFF8A9DA2))),
+      ],
+    );
+  }
+
+  Widget _buildSignupStep(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _logo(),
+        Text('Create your account', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 6),
+        const Text('Sign up once — no OTP needed. You can book a Boda right after.', style: TextStyle(color: Color(0xFF5C7077))),
+        const SizedBox(height: 24),
+        TextField(
+          key: const Key('signup_name'),
+          controller: _name,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(labelText: 'Full name', prefixIcon: Icon(Icons.person_outline)),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const Key('signup_phone'),
+          controller: _phone,
+          keyboardType: TextInputType.phone,
+          decoration: const InputDecoration(labelText: 'Phone number', hintText: '+254712345678', prefixIcon: Icon(Icons.phone_outlined)),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          Text(_error!, style: const TextStyle(color: Color(0xFFB3261E))),
+        ],
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            key: const Key('sign_up'),
+            onPressed: _busy ? null : _signUp,
+            style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+            child: _busy
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Text('Create account'),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Center(
+          child: TextButton(
+            onPressed: _busy ? null : () => setState(() { _step = AuthStep.phone; _error = null; }),
+            child: const Text('I already have an account — sign in'),
           ),
         ),
         const SizedBox(height: 18),
