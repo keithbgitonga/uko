@@ -231,6 +231,20 @@ export class AuthService {
     return { sub: payload.sub, typ: payload.typ };
   }
 
+  /** Issue tokens for a user already verified by another flow (e.g. driver PIN login). */
+  async issueForVerifiedUser(user: DevUser): Promise<TokenPair> {
+    return this.issueTokens(user.id);
+  }
+
+  /** Resolve a user row by phone (postgres store) or memory. */
+  async findUserByPhone(phone: string): Promise<DevUser | null> {
+    if (!this.usePostgres) return this.memoryUsersByPhone.get(phone) ?? null;
+    const result = await this.db.pool.query('SELECT id, phone, name, created_at FROM users WHERE phone = $1', [phone]);
+    const row = result.rows[0];
+    if (!row) return null;
+    return { id: row.id, phone: row.phone, name: row.name, createdAt: row.created_at.toISOString() };
+  }
+
   private async issueTokens(userId: string): Promise<TokenPair> {
     const accessTtl = this.config.get<number>('jwt.accessTtl') ?? 900;
     const refreshTtl = this.config.get<number>('jwt.refreshTtl') ?? 2592000;

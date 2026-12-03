@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomInt, randomUUID, scryptSync, timingSafeEqual, randomBytes } from 'node:crypto';
 import { BookingService, Ride, Stop } from '../booking/booking.service';
 import { ConfigService } from '@nestjs/config';
 import { DocumentsService } from '../documents/documents.service';
@@ -351,6 +351,7 @@ export class DriverService implements OnModuleInit {
     plate: string;
     rating?: number;
     etaMin?: number;
+    pin?: string;
   }): Promise<{ driverId: string; userId: string; phone: string; name: string }> {
     const driverId = `drv_${randomUUID()}`;
     // Create/link the login user so this driver can sign in to the driver app.
@@ -365,6 +366,7 @@ export class DriverService implements OnModuleInit {
       rating: data.rating ?? 4.5,
       etaMin: data.etaMin ?? 2,
       active: true,
+      pinHash: hashPin(data.pin ?? DEFAULT_DRIVER_PIN),
       createdAt: new Date().toISOString(),
     };
     await this.persistence.persist('driver_profile', driverId, profile);
@@ -443,6 +445,29 @@ export class DriverService implements OnModuleInit {
     return { success: true };
   }
 
+  /**
+   * Driver app PIN login. Returns the linked user when the phone is an active
+   * admin-created driver and the PIN matches; otherwise null.
+   */
+  async verifyDriverPin(phone: string, pin: string): Promise<{ user: any; profile: any } | null> {
+    const all = await this.persistence.load<any>('driver_profile');
+    const profile = Array.from(all.values()).find((d: any) => d.phone === phone);
+    if (!profile || profile.active === false) return null;
+    if (!verifyPin(pin, profile.pinHash)) return null;
+    const user = await this.auth.findUserByPhone(phone);
+    if (!user) return null;
+    return { user, profile };
+  }
+
+  /** Admin: set or reset a driver PIN. */
+  async setDriverPin(driverId: string, pin: string): Promise<{ success: boolean }> {
+    const all = await this.persistence.load<any>('driver_profile');
+    const existing = all.get(driverId);
+    if (!existing) throw new NotFoundException({ code: 'DRIVER_NOT_FOUND' });
+    await this.persistence.persist('driver_profile', driverId, { ...existing, pinHash: hashPin(pin) });
+    return { success: true };
+  }
+
   private driverProfile(driverId: string) {
     return {
       driverId,
@@ -483,4 +508,25 @@ function haversineKm(a: Stop, b: Stop): number {
   const lat2 = (b.lat * Math.PI) / 180;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+
+const DEFAULT_DRIVER_PIN = '1234';
+
+function hashPin(pin: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const hash = scryptSync(pin, salt, 32).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+function verifyPin(pin: string, stored: string | undefined): boolean {
+  if (!stored || !stored.includes(':')) return false;
+  const [salt, hash] = stored.split(':');
+  try {
+    const expected = Buffer.from(hash, 'hex');
+    const actual = scryptSync(pin, salt, expected.length);
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
+  } catch {
+    return false;
+  }
 }

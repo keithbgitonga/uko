@@ -72,6 +72,21 @@ export class DriverController {
     return { trip: this.driver.currentTrip((await this.requireUser(authHeader)).id) };
   }
 
+  @Post('login')
+  async loginPin(@Body() body: { phone?: string; pin?: string }) {
+    const phone = (body?.phone ?? '').trim();
+    const pin = (body?.pin ?? '').trim();
+    if (!phone || !pin) {
+      throw new BadRequestException({ code: 'PHONE_PIN_REQUIRED', message: 'Enter your phone number and PIN.' });
+    }
+    const result = await this.driver.verifyDriverPin(phone, pin);
+    if (!result) {
+      throw new UnauthorizedException({ code: 'INVALID_PIN', message: 'Phone number or PIN is incorrect.' });
+    }
+    const tokens = await this.auth.issueForVerifiedUser(result.user);
+    return { user: result.user, tokens };
+  }
+
   @Get('trips/:id')
   async getTrip(@Headers('authorization') authHeader: string | undefined, @Param('id') id: string) {
     return { trip: this.driver.getTrip((await this.requireUser(authHeader)).id, id) };

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, ForbiddenException, Get, Headers, Param, Patch, Post, Query, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Headers, Param, Patch, Post, Query, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { BookingService } from '../booking/booking.service';
@@ -189,6 +189,7 @@ export class DispatchController {
       rating?: number;
       etaMin?: number;
       active?: boolean;
+      pin?: string;
     },
   ) {
     const actor = await this.requireOps(authHeader);
@@ -199,6 +200,7 @@ export class DispatchController {
       plate: body.plate,
       rating: body.rating,
       etaMin: body.etaMin,
+      pin: body.pin,
     });
     this.audit.record(actor, 'driver.create', 'driver', driver.driverId, { name: body.name, phone: body.phone });
     return { driver };
@@ -232,6 +234,22 @@ export class DispatchController {
     const actor = await this.requireOps(authHeader);
     const result = await this.driver.setDriverActive(id, body.active);
     this.audit.record(actor, 'driver.active', 'driver', id, { active: body.active });
+    return result;
+  }
+
+  @Post('drivers/:id/pin')
+  async setDriverPin(
+    @Headers('authorization') authHeader: string | undefined,
+    @Param('id') id: string,
+    @Body() body: { pin: string },
+  ) {
+    const actor = await this.requireOps(authHeader);
+    const pin = (body?.pin ?? '').trim();
+    if (!/^\d{4,6}$/.test(pin)) {
+      throw new BadRequestException({ code: 'PIN_INVALID', message: 'PIN must be 4–6 digits.' });
+    }
+    const result = await this.driver.setDriverPin(id, pin);
+    this.audit.record(actor, 'driver.pin', 'driver', id, {});
     return result;
   }
 

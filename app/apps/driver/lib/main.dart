@@ -195,13 +195,8 @@ class ApiClient {
     return json;
   }
 
-  Future<String?> requestOtp(String phone) async {
-    final json = await _post('/auth/otp/request', {'phone': phone});
-    return json['dev_code'] as String?;
-  }
-
-  Future<AuthSession> verifyOtp(String phone, String code) async {
-    final json = await _post('/auth/otp/verify', {'phone': phone, 'code': code});
+  Future<AuthSession> loginWithPin(String phone, String pin) async {
+    final json = await _post('/driver/login', {'phone': phone, 'pin': pin});
     final tokens = (json['tokens'] ?? <String, dynamic>{}) as Map<String, dynamic>;
     final session = AuthSession(
       accessToken: (tokens['accessToken'] ?? '') as String,
@@ -515,37 +510,32 @@ class SignInPage extends StatefulWidget {
 class _SignInPageState extends State<SignInPage> {
   final _api = ApiClient(baseUrl: kApiBase);
   final _phone = TextEditingController(text: '+254700000001');
-  final _otp = TextEditingController();
-  bool _otpStep = false;
+  final _pin = TextEditingController();
   bool _busy = false;
+  bool _obscure = true;
   String? _error;
-  String? _devCode;
+
   @override
   void dispose() {
     _phone.dispose();
-    _otp.dispose();
+    _pin.dispose();
     super.dispose();
   }
 
-  Future<void> _sendOtp() async {
+  Future<void> _signIn() async {
     final phone = _phone.text.trim();
+    final pin = _pin.text.trim();
     if (!RegExp(r'^\+[1-9]\d{6,14}$').hasMatch(phone)) {
       setState(() => _error = 'Enter phone in international format, e.g. +254700000001');
       return;
     }
-    setState(() { _busy = true; _error = null; });
-    try {
-      final code = await _api.requestOtp(phone);
-      setState(() { _busy = false; _otpStep = true; _devCode = code; if (code != null) _otp.text = code; });
-    } catch (e) {
-      setState(() { _busy = false; _error = e.toString(); });
+    if (!RegExp(r'^\d{4,6}$').hasMatch(pin)) {
+      setState(() => _error = 'Enter your 4–6 digit PIN');
+      return;
     }
-  }
-
-  Future<void> _verify() async {
     setState(() { _busy = true; _error = null; });
     try {
-      final session = await _api.verifyOtp(_phone.text.trim(), _otp.text.trim());
+      final session = await _api.loginWithPin(phone, pin);
       if (!mounted) return;
       unawaited(registerPushForApi(_api));
       Navigator.of(context).pushReplacement(MaterialPageRoute(
@@ -554,7 +544,7 @@ class _SignInPageState extends State<SignInPage> {
     } on ApiException catch (e) {
       setState(() { _busy = false; _error = e.message; });
     } catch (e) {
-      setState(() { _busy = false; _error = e.toString(); });
+      setState(() { _busy = false; _error = 'Could not sign in. $e'; });
     }
   }
 
@@ -576,41 +566,39 @@ class _SignInPageState extends State<SignInPage> {
                   child: const Icon(Icons.two_wheeler, color: Colors.white, size: 30),
                 ),
                 const SizedBox(height: 18),
-                Text(_otpStep ? 'Enter your code' : 'Driver sign in',
-                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                const Text('Driver sign in',
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 6),
-                Text(_otpStep ? 'Code sent to ${_phone.text.trim()}' : 'Sign in to go online and receive Boda ride offers.',
-                    style: const TextStyle(color: Color(0xFF5C7077))),
+                const Text('Enter the phone number and PIN your admin created for you.',
+                    style: TextStyle(color: Color(0xFF5C7077))),
                 const SizedBox(height: 22),
-                if (!_otpStep) ...[
-                  TextField(
-                    key: const Key('phone_field'),
-                    controller: _phone,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(labelText: 'Phone number'),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(color: const Color(0xFFF2F7F6), borderRadius: BorderRadius.circular(10)),
-                    child: const Text('Pilot test login: +254700000001 · OTP 123456', style: TextStyle(fontSize: 12, color: Color(0xFF3D5A60))),
-                  ),
-                ] else ...[
-                  if (_devCode != null)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: const Color(0xFFFDF3E2), borderRadius: BorderRadius.circular(10)),
-                      child: Text('Development code: $_devCode', style: const TextStyle(fontSize: 12)),
+                TextField(
+                  key: const Key('phone_field'),
+                  controller: _phone,
+                  keyboardType: TextInputType.phone,
+                  autofillHints: const [AutofillHints.telephoneNumber],
+                  decoration: const InputDecoration(labelText: 'Phone number', prefixIcon: Icon(Icons.phone_outlined)),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('pin_field'),
+                  controller: _pin,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  obscureText: _obscure,
+                  autofillHints: const [AutofillHints.password],
+                  onSubmitted: (_) => _signIn(),
+                  decoration: InputDecoration(
+                    labelText: 'PIN',
+                    counterText: '',
+                    prefixIcon: const Icon(Icons.lock_outline),
+                    suffixIcon: IconButton(
+                      icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                      tooltip: _obscure ? 'Show PIN' : 'Hide PIN',
+                      onPressed: () => setState(() => _obscure = !_obscure),
                     ),
-                  TextField(
-                    key: const Key('otp_field'),
-                    controller: _otp,
-                    keyboardType: TextInputType.number,
-                    maxLength: 6,
-                    decoration: const InputDecoration(labelText: '6-digit code', counterText: ''),
                   ),
-                ],
+                ),
                 if (_error != null) ...[
                   const SizedBox(height: 10),
                   Text(_error!, style: const TextStyle(color: Color(0xFFB3261E))),
@@ -619,16 +607,14 @@ class _SignInPageState extends State<SignInPage> {
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
-                    key: Key(_otpStep ? 'verify_otp' : 'send_otp'),
-                    onPressed: _busy ? null : (_otpStep ? _verify : _sendOtp),
+                    key: const Key('sign_in'),
+                    onPressed: _busy ? null : _signIn,
                     style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
                     child: _busy
                         ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : Text(_otpStep ? 'Verify and continue' : 'Send code'),
+                        : const Text('Sign in'),
                   ),
                 ),
-                if (_otpStep)
-                  TextButton(onPressed: () => setState(() { _otpStep = false; _error = null; }), child: const Text('Use a different number')),
                 const SizedBox(height: 14),
                 Text('API: $kApiBase', style: const TextStyle(fontSize: 11, color: Color(0xFF8A9DA2))),
               ]),

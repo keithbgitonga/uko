@@ -223,6 +223,7 @@ function driverFormModal(driver) {
       <div class="field"><label>Plate</label><input type="text" id="df-plate" value="${escapeHtml(d.plate || '')}"></div>
       <div class="field"><label>Rating</label><input type="number" id="df-rating" min="1" max="5" step="0.1" value="${escapeHtml(d.rating ?? 4.5)}"></div>
       <div class="field"><label>ETA (min)</label><input type="number" id="df-eta" min="1" max="120" value="${escapeHtml(d.etaMin ?? 2)}"></div>
+      <div class="field"><label>Driver app PIN ${driver ? '(reset)' : ''}</label><input type="text" id="df-pin" inputmode="numeric" maxlength="6" value="${driver ? '' : '1234'}" placeholder="4–6 digits"></div>
       <p class="error" id="df-error"></p>
       <div class="modal-actions">
         <button class="btn btn-ghost" data-close-driver-modal>Cancel</button>
@@ -248,10 +249,18 @@ function driverFormModal(driver) {
       return;
     }
     try {
+      const pin = overlay.querySelector('#df-pin').value.trim();
+      if (pin && !/^\d{4,6}$/.test(pin)) {
+        err.textContent = 'PIN must be 4–6 digits.';
+        return;
+      }
       if (driver) {
         await api(`/dispatch/drivers/${encodeURIComponent(driver.driverId)}`, { method: 'PATCH', body: JSON.stringify(body) });
+        if (pin) {
+          await api(`/dispatch/drivers/${encodeURIComponent(driver.driverId)}/pin`, { method: 'POST', body: JSON.stringify({ pin }) });
+        }
       } else {
-        await api('/dispatch/drivers', { method: 'POST', body: JSON.stringify(body) });
+        await api('/dispatch/drivers', { method: 'POST', body: JSON.stringify({ ...body, pin: pin || '1234' }) });
       }
       overlay.remove();
       refresh();
