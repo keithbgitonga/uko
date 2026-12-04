@@ -23,28 +23,39 @@ function fmtWhen(value) {
   return date.toLocaleString('en-GB', { timeZone: 'Africa/Nairobi', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-async function refreshAccessToken() {
-  if (!refreshToken) return false;
-  try {
-    const res = await fetch(`${apiBase}/auth/token/refresh`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-    });
-    if (!res.ok) return false;
-    const body = await res.json();
-    // The API returns the token pair at the top level: {accessToken, refreshToken, ...}
-    const pair = body?.tokens || body || {};
-    const next = pair.accessToken;
-    if (!next) return false;
-    token = next;
-    if (pair.refreshToken) refreshToken = pair.refreshToken;
-    localStorage.setItem(TOKEN_KEY, token);
-    localStorage.setItem(REFRESH_KEY, refreshToken);
-    return true;
-  } catch {
-    return false;
-  }
+// Single-flight refresh. The API ROTATES the refresh token on every use, so concurrent
+// refreshes (12 parallel API calls after the 15-minute access-token expiry) would make
+// every call after the first fail with REFRESH_EXPIRED_OR_ROTATED and log the user out.
+let refreshInFlight = null;
+
+function refreshAccessToken() {
+  if (!refreshToken) return Promise.resolve(false);
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch(`${apiBase}/auth/token/refresh`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+      if (!res.ok) return false;
+      const body = await res.json();
+      // The API returns the token pair at the top level: {accessToken, refreshToken, ...}
+      const pair = body?.tokens || body || {};
+      const next = pair.accessToken;
+      if (!next) return false;
+      token = next;
+      if (pair.refreshToken) refreshToken = pair.refreshToken;
+      localStorage.setItem(TOKEN_KEY, token);
+      localStorage.setItem(REFRESH_KEY, refreshToken);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
 }
 
 async function api(path, options = {}) {
