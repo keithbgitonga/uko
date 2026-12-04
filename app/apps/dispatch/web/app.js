@@ -485,12 +485,17 @@ async function refresh() {
     state.accounts = accounts.accounts || [];
     render();
   } catch (err) {
+    // A 401 from the first (auth-required) call means the session is really gone.
+    // Other errors are transient (cold start, network) and must not log the user out.
     if (err.status === 401) {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(REFRESH_KEY);
-      token = '';
-      refreshToken = '';
-      showLogin();
+      const recovered = await refreshAccessToken();
+      if (!recovered) {
+        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(REFRESH_KEY);
+        token = '';
+        refreshToken = '';
+        showLogin();
+      }
     }
     $('last-updated').textContent = 'Refresh failed: ' + err.message;
   }
@@ -550,9 +555,35 @@ $('pin-save').onclick = async () => {
 $('signout').onclick = () => { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(REFRESH_KEY); token = ''; refreshToken = ''; clearInterval(refreshTimer); showLogin(); };
 document.querySelectorAll('[data-view]').forEach((el) => { el.onclick = () => setView(el.dataset.view); });
 
-if (token && apiBase) {
-  $('ops-phone').textContent = 'Signed in';
-  showApp();
-} else {
-  showLogin();
+async function boot() {
+  if (!token || !apiBase) { showLogin(); return; }
+  $('last-updated').textContent = 'Signing in…';
+  try {
+    // Confirm the stored token still works; refresh it if it has expired.
+    const res = await fetch(`${apiBase}/dispatch/overview`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    if (res.status === 401) {
+      if (!(await refreshAccessToken())) { clearSession(); showLogin(); return; }
+    } else if (!res.ok) {
+      // Cold start / network hiccup: keep the session and let the app retry.
+      showApp();
+      return;
+    }
+    const body = await res.json().catch(() => ({}));
+    if (body?.metrics) { state.metrics = body.metrics; state.rides = body.rides || []; state.incidents = body.incidents || []; }
+    showApp();
+  } catch (_) {
+    // Network error: keep the session, show the console and let refresh() retry.
+    showApp();
+  }
 }
+
+function clearSession() {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(REFRESH_KEY);
+  token = '';
+  refreshToken = '';
+}
+
+boot();
