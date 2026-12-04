@@ -466,50 +466,51 @@ function bindActions() {
 
 async function refresh() {
   if (!token) return;
+  // Core auth-required calls: a failure here means the session/token is the problem.
+  let overview;
   try {
-    const [overview, rides, incidents, scheduled, audit, documents, reconciliation, ready, system, alerts, drivers, accounts] = await Promise.all([
-      api('/dispatch/overview'),
-      api('/dispatch/rides'),
-      api('/dispatch/incidents'),
-      api('/dispatch/scheduled'),
-      api('/dispatch/audit'),
-      api('/dispatch/documents'),
-      api('/dispatch/reconciliation'),
-      api('/health/ready'),
-      api('/metrics'),
-      api('/health/alerts'),
-      api('/dispatch/drivers'),
-      api('/dispatch/accounts'),
-    ]);
-    state.metrics = overview.metrics;
-    state.rides = rides.rides || [];
-    state.incidents = incidents.incidents || [];
-    state.scheduled = scheduled.scheduledRides || [];
-    state.series = scheduled.series || [];
-    state.audit = audit.entries || [];
-    state.documents = documents.documents || [];
-    state.reconciliation = reconciliation;
-    state.ready = ready;
-    state.system = system;
-    state.alerts = alerts;
-    state.drivers = drivers.drivers || [];
-    state.accounts = accounts.accounts || [];
-    render();
+    overview = await api('/dispatch/overview');
   } catch (err) {
-    // A 401 from the first (auth-required) call means the session is really gone.
-    // Other errors are transient (cold start, network) and must not log the user out.
     if (err.status === 401) {
-      const recovered = await refreshAccessToken();
-      if (!recovered) {
-        localStorage.removeItem(TOKEN_KEY);
-        localStorage.removeItem(REFRESH_KEY);
-        token = '';
-        refreshToken = '';
-        showLogin();
-      }
+      if (!(await refreshAccessToken())) { clearSession(); showLogin(); }
     }
     $('last-updated').textContent = 'Refresh failed: ' + err.message;
+    return;
   }
+  state.metrics = overview.metrics;
+  state.rides = overview.rides || [];
+  state.incidents = overview.incidents || [];
+
+  // Secondary panels load independently: one failing panel must not break the console.
+  const safe = async (path, fallback = {}) => {
+    try { return await api(path); } catch { return fallback; }
+  };
+  const [rides, incidents, scheduled, audit, documents, reconciliation, ready, system, alerts, drivers, accounts] = await Promise.all([
+    safe('/dispatch/rides'),
+    safe('/dispatch/incidents'),
+    safe('/dispatch/scheduled'),
+    safe('/dispatch/audit'),
+    safe('/dispatch/documents'),
+    safe('/dispatch/reconciliation'),
+    safe('/health/ready'),
+    safe('/metrics'),
+    safe('/health/alerts'),
+    safe('/dispatch/drivers'),
+    safe('/dispatch/accounts'),
+  ]);
+  if (rides.rides) state.rides = rides.rides;
+  if (incidents.incidents) state.incidents = incidents.incidents;
+  state.scheduled = scheduled.scheduledRides || [];
+  state.series = scheduled.series || [];
+  state.audit = audit.entries || [];
+  state.documents = documents.documents || [];
+  state.reconciliation = reconciliation;
+  state.ready = ready;
+  state.system = system;
+  state.alerts = alerts;
+  state.drivers = drivers.drivers || [];
+  state.accounts = accounts.accounts || [];
+  render();
 }
 
 $('admin-signin').onclick = async () => {
