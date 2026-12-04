@@ -202,6 +202,33 @@ export class DispatchController {
     return { accounts };
   }
 
+  @Post('accounts/:id/pin')
+  async setRiderPin(
+    @Headers('authorization') authHeader: string | undefined,
+    @Param('id') id: string,
+    @Body() body: { pin: string },
+  ) {
+    const actor = await this.requireOps(authHeader);
+    const pin = (body?.pin ?? '').trim();
+    if (!/^\d{4,6}$/.test(pin)) {
+      throw new BadRequestException({ code: 'PIN_INVALID', message: 'PIN must be 4–6 digits.' });
+    }
+    const account = await this.accounts.setPin(id, pin);
+    this.audit.record(actor, 'rider.pin', 'rider_account', id, {});
+    return { account: { ...account, pinHash: undefined, hasPin: true } };
+  }
+
+  @Post('accounts/:id/request-pin-reset')
+  async requestRiderPinReset(
+    @Headers('authorization') authHeader: string | undefined,
+    @Param('id') id: string,
+  ) {
+    const actor = await this.requireOps(authHeader);
+    const account = await this.accounts.requestPinReset(id, true);
+    this.audit.record(actor, 'rider.pin_reset_requested', 'rider_account', id, {});
+    return { account: { ...account, pinHash: undefined, hasPin: !!account.pinHash } };
+  }
+
   @Post('accounts/:id/status')
   async setAccountStatus(
     @Headers('authorization') authHeader: string | undefined,

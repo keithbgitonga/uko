@@ -362,9 +362,12 @@ function accountRows(accounts) {
       <td>${escapeHtml(a.name)}</td>
       <td>${escapeHtml(a.phone)}</td>
       <td>${escapeHtml(a.signupSource === 'self_signup' ? 'Self sign-up' : 'Booking')}</td>
-      <td><span class="chip ${a.status === 'active' ? 'COMPLETED' : 'CANCELLED'}">${escapeHtml(a.status)}</span></td>
+      <td><span class="chip ${a.status === 'active' ? 'COMPLETED' : 'CANCELLED'}">${escapeHtml(a.status)}</span>
+        ${a.pinResetRequired ? '<div class="muted small">PIN change requested</div>' : ''}</td>
       <td><div class="row-actions">
         <button class="link-button" data-toggle-account="${escapeHtml(a.id)}" data-status="${escapeHtml(a.status)}">${a.status === 'active' ? 'Suspend' : 'Reactivate'}</button>
+        <button class="link-button" data-set-rider-pin="${escapeHtml(a.id)}" data-name="${escapeHtml(a.name)}" data-phone="${escapeHtml(a.phone)}">Change PIN</button>
+        <button class="link-button" data-request-rider-pin="${escapeHtml(a.id)}" data-name="${escapeHtml(a.name)}">Ask to reset PIN</button>
       </div></td>
     </tr>`).join('')}
   </tbody></table>`;
@@ -385,6 +388,46 @@ function renderAccounts() {
         refresh();
       } catch (e) { alert(e.message); }
     };
+  });
+  document.querySelectorAll('[data-set-rider-pin]').forEach((el) => {
+    el.onclick = () => {
+      $('rider-pin-error').textContent = '';
+      $('rider-pin-new').value = '';
+      $('rider-pin-confirm').value = '';
+      $('rider-pin-who').textContent = `${el.dataset.name} · ${el.dataset.phone}`;
+      $('rider-pin-modal').dataset.accountId = el.dataset.setRiderPin;
+      $('rider-pin-modal').classList.remove('hidden');
+      setTimeout(() => $('rider-pin-new')?.focus(), 50);
+    };
+  });
+  document.querySelectorAll('[data-request-rider-pin]').forEach((el) => {
+    el.onclick = async () => {
+      if (!confirm(`Ask ${el.dataset.name} to choose a new PIN on their next sign-in?`)) return;
+      try {
+        await api(`/dispatch/accounts/${encodeURIComponent(el.dataset.requestRiderPin)}/request-pin-reset`, { method: 'POST' });
+        alert('Requested. The rider will be asked to set a new PIN on their next sign-in.');
+        refresh();
+      } catch (e) { alert(e.message); }
+    };
+  });
+  on('rider-pin-cancel', () => $('rider-pin-modal')?.classList.add('hidden'));
+  on('rider-pin-save', async () => {
+    const err = $('rider-pin-error');
+    err.textContent = '';
+    const pin = $('rider-pin-new').value.trim();
+    const confirmPin = $('rider-pin-confirm').value.trim();
+    if (!/^\d{4,6}$/.test(pin)) { err.textContent = 'PIN must be 4–6 digits.'; return; }
+    if (pin !== confirmPin) { err.textContent = 'PINs do not match.'; return; }
+    const accountId = $('rider-pin-modal').dataset.accountId;
+    try {
+      await api(`/dispatch/accounts/${encodeURIComponent(accountId)}/pin`, {
+        method: 'POST',
+        body: JSON.stringify({ pin }),
+      });
+      $('rider-pin-modal').classList.add('hidden');
+      alert('Rider PIN updated. Share the new PIN with them securely.');
+      refresh();
+    } catch (e) { err.textContent = e.message; }
   });
 }
 
@@ -514,6 +557,9 @@ async function refresh() {
   state.accounts = accounts.accounts || [];
   render();
 }
+
+// Keep the API field in sync with the resolved base so ?api= and the saved value win.
+if ($('api-input')) $('api-input').value = apiBase;
 
 on('admin-signin', async () => {
   $('login-error').textContent = '';

@@ -538,6 +538,9 @@ class ApiClient {
     return session;
   }
 
+  /// Set by the result of [loginWithPin] when dispatch asked for a new PIN.
+  bool pinResetRequired = false;
+
   Future<AuthSession> loginWithPin(String phone, String pin) async {
     final json = await _post('/auth/rider-login', {'phone': phone, 'pin': pin});
     final tokens = (json['tokens'] ?? <String, dynamic>{}) as Map<String, dynamic>;
@@ -548,7 +551,13 @@ class ApiClient {
     );
     accessToken = session.accessToken;
     refreshToken = session.refreshToken;
+    pinResetRequired = json['pinResetRequired'] == true;
     return session;
+  }
+
+  Future<void> changePin(String currentPin, String newPin) async {
+    await _post('/auth/rider/change-pin', {'currentPin': currentPin, 'newPin': newPin});
+    pinResetRequired = false;
   }
 
   Future<Map<String, dynamic>> me(String accessToken) async {
@@ -1102,10 +1111,38 @@ class _SignInPageState extends State<SignInPage> {
       setState(() { _busy = false; _session = session; _step = AuthStep.home; });
       unawaited(_registerPush(session));
       _listenForNotificationTaps();
+      if (_api.pinResetRequired && mounted) {
+        unawaited(_promptPinReset(pin));
+      }
     } on ApiException catch (e) {
       setState(() { _busy = false; _error = e.message; });
     } catch (e) {
       setState(() { _busy = false; _error = 'Could not sign in. $e'; });
+    }
+  }
+
+  /// Dispatch asked for a new PIN: prompt once after sign-in. Skippable so the
+  /// rider is never locked out, but shown on every sign-in until changed.
+  Future<void> _promptPinReset(String currentPin) async {
+    final newPin = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => _ChangePinDialog(currentPin: currentPin, forced: true),
+    );
+    if (!mounted) return;
+    if (newPin == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Your dispatch team asked you to set a new PIN. You can do it any time from your profile.')),
+      );
+      return;
+    }
+    try {
+      await _api.changePin(currentPin, newPin);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('PIN updated.')));
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -3391,6 +3428,14 @@ class HomeScreen extends StatelessWidget {
                         onSelected: (value) async {
                           if (value == 'signout') {
                             onSignOut();
+                          } else if (value == 'change-pin') {
+                            final newPin = await showDialog<String>(
+                              context: context,
+                              builder: (_) => const _ChangePinDialog(forced: false),
+                            );
+                            if (newPin != null && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('PIN updated.')));
+                            }
                           } else if (value == 'report') {
                             await reportClientError('rider', 'Diagnostic sent', StackTrace.current, token: session.accessToken);
                             if (context.mounted) {
@@ -3399,6 +3444,7 @@ class HomeScreen extends StatelessWidget {
                           }
                         },
                         itemBuilder: (_) => const [
+                          PopupMenuItem(value: 'change-pin', child: Text('Change PIN')),
                           PopupMenuItem(value: 'report', child: Text('Report a problem')),
                           PopupMenuItem(value: 'signout', child: Text('Sign out')),
                         ],
@@ -4663,4 +4709,121 @@ class _MapButton extends StatelessWidget {
     shape: const CircleBorder(),
     child: IconButton(icon: Icon(icon, size: 20), onPressed: onTap),
   );
+}
+
+
+/// Change the rider's PIN. [forced] is used when dispatch asked for a reset:
+/// the dialog then explains why and cannot be dismissed by tapping outside.
+class _ChangePinDialog extends StatefulWidget {
+  const _ChangePinDialog({this.currentPin, this.forced = false});
+  final String? currentPin;
+  final bool forced;
+  @override
+  State<_ChangePinDialog> createState() => _ChangePinDialogState();
+}
+
+class _ChangePinDialogState extends State<_ChangePinDialog> {
+  late final TextEditingController _current;
+  final _next = TextEditingController();
+  final _confirm = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _current = TextEditingController(text: widget.currentPin ?? '');
+  }
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _next.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final currentPin = _current.text.trim();
+    final newPin = _next.text.trim();
+    final confirmPin = _confirm.text.trim();
+    setState(() => _error = null);
+    if (!RegExp(r'^\d{4,6}$').hasMatch(currentPin)) {
+      setState(() => _error = 'Enter your current PIN');
+      return;
+    }
+    if (!RegExp(r'^\d{4,6}$').hasMatch(newPin)) {
+      setState(() => _error = 'New PIN must be 4–6 digits');
+      return;
+    }
+    if (newPin != confirmPin) {
+      setState(() => _error = 'New PINs do not match');
+      return;
+    }
+    if (newPin == currentPin) {
+      setState(() => _error = 'Choose a different PIN');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await ApiClient(baseUrl: kApiBase).changePin(currentPin, newPin);
+      if (mounted) Navigator.of(context).pop(newPin);
+    } catch (e) {
+      if (mounted) setState(() { _busy = false; _error = e.toString(); });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.forced ? 'Set a new PIN' : 'Change PIN'),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (widget.forced)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text('Your dispatch team asked you to choose a new PIN.',
+                  style: TextStyle(fontSize: 13, color: Color(0xFF5C7077))),
+            ),
+          TextField(
+            controller: _current,
+            obscureText: true,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            decoration: const InputDecoration(labelText: 'Current PIN', counterText: ''),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _next,
+            obscureText: true,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            decoration: const InputDecoration(labelText: 'New PIN (4–6 digits)', counterText: ''),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _confirm,
+            obscureText: true,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            decoration: const InputDecoration(labelText: 'Confirm new PIN', counterText: ''),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: const TextStyle(color: Color(0xFFB3261E), fontSize: 12)),
+          ],
+        ]),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: Text(widget.forced ? 'Not now' : 'Cancel'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _save,
+          child: Text(_busy ? 'Saving…' : 'Save PIN'),
+        ),
+      ],
+    );
+  }
 }

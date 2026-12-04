@@ -134,6 +134,20 @@
     </main>
   </div>
 
+  <div id="rider-pin-modal" class="modal-overlay hidden">
+    <div class="modal">
+      <h3>Change rider PIN</h3>
+      <p class="muted small" id="rider-pin-who"></p>
+      <div class="field"><label>New PIN (4–6 digits)</label><input id="rider-pin-new" type="password" inputmode="numeric" maxlength="6" autocomplete="off" /></div>
+      <div class="field"><label>Confirm new PIN</label><input id="rider-pin-confirm" type="password" inputmode="numeric" maxlength="6" autocomplete="off" /></div>
+      <p class="error" id="rider-pin-error"></p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" type="button" id="rider-pin-cancel">Cancel</button>
+        <button class="btn btn-primary" type="button" id="rider-pin-save">Set PIN</button>
+      </div>
+    </div>
+  </div>
+
   <div id="pin-modal" class="modal-overlay hidden">
     <div class="modal">
       <h3>Change dispatch PIN</h3>

@@ -14,6 +14,8 @@ export interface RiderAccount {
   createdAt: string;
   signupSource: 'self_signup' | 'booking';
   pinHash?: string;
+  /** Set by dispatch to force the rider to choose a new PIN on next sign-in. */
+  pinResetRequired?: boolean;
 }
 
 /** Rider accounts: self sign-up records shown on the dispatch dashboard. */
@@ -140,7 +142,7 @@ export class AccountsService {
     return null;
   }
 
-  /** Admin: set or reset a rider PIN. */
+  /** Dispatch: set a new PIN for a rider directly. */
   async setPin(accountId: string, pin: string): Promise<RiderAccount> {
     if (!/^\d{4,6}$/.test(pin.trim())) {
       throw new BadRequestException({ code: 'PIN_INVALID', message: 'PIN must be 4–6 digits.' });
@@ -148,9 +150,41 @@ export class AccountsService {
     const all = await this.persistence.load<RiderAccount>('rider_account');
     const existing = all.get(accountId);
     if (!existing) throw new NotFoundException({ code: 'ACCOUNT_NOT_FOUND' });
-    const updated = { ...existing, pinHash: hashPin(pin.trim()) };
+    const updated = { ...existing, pinHash: hashPin(pin.trim()), pinResetRequired: false };
     await this.persistence.persist('rider_account', accountId, updated);
     return updated;
+  }
+
+  /**
+   * Dispatch: ask the rider to choose a new PIN themselves on next sign-in.
+   * The current PIN keeps working until they set a new one, so they are never locked out.
+   */
+  async requestPinReset(accountId: string, required: boolean): Promise<RiderAccount> {
+    const all = await this.persistence.load<RiderAccount>('rider_account');
+    const existing = all.get(accountId);
+    if (!existing) throw new NotFoundException({ code: 'ACCOUNT_NOT_FOUND' });
+    const updated = { ...existing, pinResetRequired: required };
+    await this.persistence.persist('rider_account', accountId, updated);
+    return updated;
+  }
+
+  /** Rider app: change own PIN (used by the forced prompt). */
+  async changeOwnPin(userId: string, currentPin: string, newPin: string): Promise<void> {
+    if (!/^\d{4,6}$/.test(newPin.trim())) {
+      throw new BadRequestException({ code: 'PIN_INVALID', message: 'The new PIN must be 4–6 digits.' });
+    }
+    const all = await this.persistence.load<RiderAccount>('rider_account');
+    const account = Array.from(all.values()).find((a) => a.userId === userId);
+    if (!account) throw new NotFoundException({ code: 'ACCOUNT_NOT_FOUND' });
+    if (account.pinHash && !verifyPin(currentPin.trim(), account.pinHash)) {
+      throw new BadRequestException({ code: 'CURRENT_PIN_INVALID', message: 'Your current PIN is incorrect.' });
+    }
+    const updated = {
+      ...account,
+      pinHash: hashPin(newPin.trim()),
+      pinResetRequired: false,
+    };
+    await this.persistence.persist('rider_account', account.id, updated);
   }
 
   /** Called when a rider books — records them for dispatch even without self sign-up. */

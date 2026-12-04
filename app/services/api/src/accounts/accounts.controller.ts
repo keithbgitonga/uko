@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Headers, Post, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, Param, Post, UnauthorizedException } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { AccountsService } from './accounts.service';
 import { AuthService } from '../identity/auth.service';
@@ -44,6 +44,18 @@ export class AccountsController {
     throw new UnauthorizedException({ code: 'ADMIN_ONLY', message: 'Only the dispatch admin can do this.' });
   }
 
+  /** Rider app: change own PIN. */
+  @Post('rider/change-pin')
+  async riderChangePin(
+    @Headers('authorization') authHeader: string | undefined,
+    @Body() body: { currentPin?: string; newPin?: string },
+  ) {
+    if (!authHeader?.startsWith('Bearer ')) throw new UnauthorizedException({ code: 'ACCESS_MISSING' });
+    const user = await this.auth.verifyAccess(authHeader.slice('Bearer '.length));
+    await this.accounts.changeOwnPin(user.id, body?.currentPin ?? '', body?.newPin ?? '');
+    return { success: true };
+  }
+
   @Post('admin-pin')
   async adminPinLogin(@Body() body: { phone?: string; pin?: string }) {
     const phone = (body?.phone ?? '').trim();
@@ -71,6 +83,6 @@ export class AccountsController {
       throw new UnauthorizedException({ code: 'INVALID_PIN', message: 'Phone number or PIN is incorrect.' });
     }
     const tokens = await this.auth.issueForVerifiedUser(result.user);
-    return { user: result.user, tokens };
+    return { user: result.user, tokens, pinResetRequired: result.account.pinResetRequired === true };
   }
 }
