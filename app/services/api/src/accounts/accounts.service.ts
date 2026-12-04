@@ -143,6 +143,17 @@ export class AccountsService {
   }
 
   /** Dispatch: set a new PIN for a rider directly. */
+  /** Dispatch: permanently remove a rider account. Trip/ride history is kept;
+   *  the rider can no longer sign in (login marked deleted, PIN record removed). */
+  async deleteAccount(accountId: string): Promise<{ success: boolean }> {
+    const all = await this.persistence.load<RiderAccount>('rider_account');
+    const existing = all.get(accountId);
+    if (!existing) throw new NotFoundException({ code: 'ACCOUNT_NOT_FOUND' });
+    await this.persistence.delete('rider_account', accountId);
+    await this.auth.markUserDeletedByPhone(existing.phone);
+    return { success: true };
+  }
+
   async setPin(accountId: string, pin: string): Promise<RiderAccount> {
     if (!/^\d{4,6}$/.test(pin.trim())) {
       throw new BadRequestException({ code: 'PIN_INVALID', message: 'PIN must be 4–6 digits.' });

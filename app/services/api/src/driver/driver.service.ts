@@ -430,15 +430,24 @@ export class DriverService implements OnModuleInit {
     return { success: true };
   }
 
-  /** Admin: delete driver (soft delete) */
+  /**
+   * Admin: permanently delete a driver. Blocked while a trip is active.
+   * The driver's user login is marked deleted (trip history is kept), and the
+   * profile record is removed so they can no longer sign in.
+   */
   async deleteDriver(driverId: string): Promise<{ success: boolean }> {
     const all = await this.persistence.load<any>('driver_profile');
     const existing = all.get(driverId);
     if (!existing) throw new NotFoundException({ code: 'DRIVER_NOT_FOUND' });
-    await this.persistence.persist('driver_profile', driverId, { ...existing, active: false });
-    this.online.delete(driverId);
-    this.rejected.delete(driverId);
-    this.trips.delete(driverId);
+    const loginKey = existing.userId ?? driverId;
+    if (this.currentTrip(loginKey)) {
+      throw new BadRequestException({ code: 'TRIP_ALREADY_ACTIVE', message: 'Finish or cancel the active trip before deleting this driver.' });
+    }
+    await this.persistence.delete('driver_profile', driverId);
+    if (existing.phone) await this.auth.markUserDeletedByPhone(existing.phone);
+    this.online.delete(loginKey);
+    this.rejected.delete(loginKey);
+    this.trips.delete(loginKey);
     for (const [id, shift] of this.shifts.entries()) {
       if (shift.driverId === driverId) this.shifts.delete(id);
     }

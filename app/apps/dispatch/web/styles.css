@@ -149,3 +149,7 @@ tr:last-child td { border-bottom: none; }
 .api-advanced { margin-top: 14px; }
 .api-advanced summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-bottom: 8px; }
 .api-advanced summary:hover { color: var(--teal); }
+
+/* Destructive row action */
+.link-button.danger { color: #b3261e; }
+.link-button.danger:hover { text-decoration: underline; }

@@ -325,6 +325,14 @@ export class DispatchController {
     return result;
   }
 
+  @Delete('accounts/:id')
+  async deleteAccount(@Headers('authorization') authHeader: string | undefined, @Param('id') id: string) {
+    const actor = await this.requireOps(authHeader);
+    const result = await this.accounts.deleteAccount(id);
+    this.audit.record(actor, 'account.delete', 'rider_account', id, {});
+    return result;
+  }
+
   @Delete('drivers/:id')
   async deleteDriver(@Headers('authorization') authHeader: string | undefined, @Param('id') id: string) {
     const actor = await this.requireOps(authHeader);

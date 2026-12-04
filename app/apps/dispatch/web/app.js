@@ -252,6 +252,7 @@ function driverRows(drivers) {
       <td><div class="row-actions">
         <button class="link-button" data-edit-driver="${escapeHtml(d.driverId)}">Edit</button>
         <button class="link-button" data-toggle-driver="${escapeHtml(d.driverId)}" data-active="${d.active ? '1' : '0'}">${d.active ? 'Deactivate' : 'Activate'}</button>
+        <button class="link-button danger" data-delete-driver="${escapeHtml(d.driverId)}" data-name="${escapeHtml(d.name)}">Delete</button>
       </div></td>
     </tr>`).join('')}
   </tbody></table>`;
@@ -329,6 +330,15 @@ function bindDriverActions() {
     };
   });
 
+  document.querySelectorAll('[data-delete-driver]').forEach((el) => {
+    el.onclick = async () => {
+      if (!confirm(`Permanently delete driver ${el.dataset.name}?\n\nThey will no longer be able to sign in. Trip history is kept.`)) return;
+      try {
+        await api(`/dispatch/drivers/${encodeURIComponent(el.dataset.deleteDriver)}`, { method: 'DELETE' });
+        refresh();
+      } catch (e) { alert(e.message); }
+    };
+  });
   document.querySelectorAll('[data-toggle-driver]').forEach((el) => {
     el.onclick = async () => {
       const active = el.dataset.active === '1';
@@ -368,6 +378,7 @@ function accountRows(accounts) {
         <button class="link-button" data-toggle-account="${escapeHtml(a.id)}" data-status="${escapeHtml(a.status)}">${a.status === 'active' ? 'Suspend' : 'Reactivate'}</button>
         <button class="link-button" data-set-rider-pin="${escapeHtml(a.id)}" data-name="${escapeHtml(a.name)}" data-phone="${escapeHtml(a.phone)}">Change PIN</button>
         <button class="link-button" data-request-rider-pin="${escapeHtml(a.id)}" data-name="${escapeHtml(a.name)}">Ask to reset PIN</button>
+        <button class="link-button danger" data-delete-account="${escapeHtml(a.id)}" data-name="${escapeHtml(a.name)}" data-phone="${escapeHtml(a.phone)}">Delete</button>
       </div></td>
     </tr>`).join('')}
   </tbody></table>`;
@@ -406,6 +417,15 @@ function renderAccounts() {
       try {
         await api(`/dispatch/accounts/${encodeURIComponent(el.dataset.requestRiderPin)}/request-pin-reset`, { method: 'POST' });
         alert('Requested. The rider will be asked to set a new PIN on their next sign-in.');
+        refresh();
+      } catch (e) { alert(e.message); }
+    };
+  });
+  document.querySelectorAll('[data-delete-account]').forEach((el) => {
+    el.onclick = async () => {
+      if (!confirm(`Permanently delete the account for ${el.dataset.name} (${el.dataset.phone})?\n\nThey will no longer be able to sign in. Ride history is kept.`)) return;
+      try {
+        await api(`/dispatch/accounts/${encodeURIComponent(el.dataset.deleteAccount)}`, { method: 'DELETE' });
         refresh();
       } catch (e) { alert(e.message); }
     };

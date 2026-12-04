@@ -181,6 +181,13 @@ export class PersistenceService {
     void this.db.pool.query(`DELETE FROM ${table} WHERE id = $1`, [id]).catch(() => undefined);
   }
 
+  /** Hard-delete one document (generic domain_documents fallback). */
+  async delete(domain: string, id: string): Promise<boolean> {
+    if (!this.enabled) return false;
+    await this.db.pool.query('DELETE FROM domain_documents WHERE domain = $1 AND id = $2', [domain, id]);
+    return true;
+  }
+
   private quote(r: any) {
     return {
       id: r.id, riderId: r.rider_id, riderPhone: r.rider_phone, pickup: r.pickup, dropoff: r.dropoff,

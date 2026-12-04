@@ -208,6 +208,20 @@ export class AuthService {
     return this.issueTokens(user.id);
   }
 
+  /** Mark a login user deleted (soft: keeps ride/trip history intact). */
+  async markUserDeletedByPhone(phone: string): Promise<boolean> {
+    if (!this.usePostgres) {
+      const user = this.memoryUsersByPhone.get(phone);
+      if (user) (user as any).status = 'deleted';
+      return !!user;
+    }
+    const result = await this.db.pool.query(
+      "UPDATE users SET status = 'deleted', updated_at = now() WHERE phone = $1",
+      [phone],
+    );
+    return (result.rowCount ?? 0) > 0;
+  }
+
   /** Resolve many users by phone at once (for admin listings). */
   async findUsersByPhones(phones: string[]): Promise<Map<string, DevUser>> {
     const map = new Map<string, DevUser>();
@@ -240,6 +254,13 @@ export class AuthService {
   }
 
   private async issueTokens(userId: string): Promise<TokenPair> {
+    // Deleted accounts can never obtain new tokens (covers login and refresh paths).
+    if (this.usePostgres) {
+      const status = await this.db.pool.query('SELECT status FROM users WHERE id = $1', [userId]);
+      if (status.rows[0]?.status === 'deleted') {
+        throw new UnauthorizedException({ code: 'ACCOUNT_DELETED', message: 'This account has been deleted.' });
+      }
+    }
     const accessTtl = this.config.get<number>('jwt.accessTtl') ?? 900;
     const refreshTtl = this.config.get<number>('jwt.refreshTtl') ?? 2592000;
     const accessToken = jwt.sign(
