@@ -11,6 +11,8 @@ let refreshTimer = null;
 let state = { metrics: null, rides: [], incidents: [], scheduled: [], series: [], audit: [], documents: [], ready: null, system: null, alerts: null, reconciliation: null, drivers: [], accounts: [] };
 
 const $ = (id) => document.getElementById(id);
+// Safe binder: a missing element must never abort the whole console script.
+const on = (id, handler) => { const el = $(id); if (el) el.onclick = handler; };
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -513,7 +515,7 @@ async function refresh() {
   render();
 }
 
-$('admin-signin').onclick = async () => {
+on('admin-signin', async () => {
   $('login-error').textContent = '';
   const typed = ($('api-input')?.value || '').trim().replace(/\/$/, '');
   if (!typed) { $('login-error').textContent = 'Enter the API URL'; return; }
@@ -532,19 +534,19 @@ $('admin-signin').onclick = async () => {
     $('ops-phone').textContent = `${body.user.phone} · admin`;
     showApp();
   } catch (err) { $('login-error').textContent = err.message; }
-};
+});
 
-$('refresh').onclick = refresh;
-$('change-pin').onclick = () => {
+on('refresh', refresh);
+on('change-pin', () => {
   $('pin-error').textContent = '';
   $('pin-current').value = '';
   $('pin-new').value = '';
   $('pin-confirm').value = '';
   $('pin-modal').classList.remove('hidden');
-  setTimeout(() => $('pin-current').focus(), 50);
-};
-$('pin-cancel').onclick = () => $('pin-modal').classList.add('hidden');
-$('pin-save').onclick = async () => {
+  setTimeout(() => $('pin-current')?.focus(), 50);
+});
+on('pin-cancel', () => $('pin-modal')?.classList.add('hidden'));
+on('pin-save', async () => {
   const err = $('pin-error');
   err.textContent = '';
   const currentPin = $('pin-current').value.trim();
@@ -562,9 +564,9 @@ $('pin-save').onclick = async () => {
     $('pin-modal').classList.add('hidden');
     alert('PIN updated. Use the new PIN next time you sign in.');
   } catch (e) { err.textContent = e.message; }
-};
+});
 
-$('signout').onclick = () => { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(REFRESH_KEY); token = ''; refreshToken = ''; clearInterval(refreshTimer); showLogin(); };
+on('signout', () => { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(REFRESH_KEY); token = ''; refreshToken = ''; clearInterval(refreshTimer); showLogin(); });
 document.querySelectorAll('[data-view]').forEach((el) => { el.onclick = () => setView(el.dataset.view); });
 
 async function boot() {
