@@ -422,7 +422,8 @@ class ApiClient {
           .timeout(const Duration(seconds: 15));
       if (response.statusCode >= 400) return false;
       final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-      final tokens = (json['tokens'] ?? <String, dynamic>{}) as Map<String, dynamic>;
+      // The API returns the token pair at the top level, not nested under 'tokens'.
+      final tokens = (json['tokens'] ?? json) as Map<String, dynamic>;
       final access = (tokens['accessToken'] ?? '') as String;
       final refreshed = (tokens['refreshToken'] ?? '') as String;
       if (access.isEmpty) return false;

@@ -3,7 +3,9 @@ const LOCAL_API = 'http://localhost:3100/v1';
 const API_KEY = 'uko_dispatch_api';
 let apiBase = (params.get('api') || localStorage.getItem(API_KEY) || (['localhost', '127.0.0.1'].includes(location.hostname) ? LOCAL_API : 'https://uko-pilot-api.onrender.com/v1')).replace(/\/$/, '');
 const TOKEN_KEY = 'uko_dispatch_token';
+const REFRESH_KEY = 'uko_dispatch_refresh';
 let token = params.get('token') || localStorage.getItem(TOKEN_KEY) || '';
+let refreshToken = localStorage.getItem(REFRESH_KEY) || '';
 let currentView = params.get('view') || 'overview';
 let refreshTimer = null;
 let state = { metrics: null, rides: [], incidents: [], scheduled: [], series: [], audit: [], documents: [], ready: null, system: null, alerts: null, reconciliation: null, drivers: [], accounts: [] };
@@ -21,9 +23,33 @@ function fmtWhen(value) {
   return date.toLocaleString('en-GB', { timeZone: 'Africa/Nairobi', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
+async function refreshAccessToken() {
+  if (!refreshToken) return false;
+  try {
+    const res = await fetch(`${apiBase}/auth/token/refresh`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (!res.ok) return false;
+    const body = await res.json();
+    // The API returns the token pair at the top level: {accessToken, refreshToken, ...}
+    const pair = body?.tokens || body || {};
+    const next = pair.accessToken;
+    if (!next) return false;
+    token = next;
+    if (pair.refreshToken) refreshToken = pair.refreshToken;
+    localStorage.setItem(TOKEN_KEY, token);
+    localStorage.setItem(REFRESH_KEY, refreshToken);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function api(path, options = {}) {
   if (!apiBase) throw new Error('Set the API URL first');
-  const response = await fetch(`${apiBase}${path}`, {
+  const send = () => fetch(`${apiBase}${path}`, {
     ...options,
     headers: {
       'content-type': 'application/json',
@@ -31,8 +57,17 @@ async function api(path, options = {}) {
       ...(options.headers || {}),
     },
   });
+  let response = await send();
+  // Access tokens last 15 minutes; refresh and retry once instead of dropping the session.
+  if (response.status === 401 && refreshToken && await refreshAccessToken()) {
+    response = await send();
+  }
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.message || body.error || `HTTP ${response.status}`);
+  if (!response.ok) {
+    const err = new Error(body.message || body.error || `HTTP ${response.status}`);
+    err.status = response.status;
+    throw err;
+  }
   return body;
 }
 
@@ -450,9 +485,11 @@ async function refresh() {
     state.accounts = accounts.accounts || [];
     render();
   } catch (err) {
-    if (/401|ACCESS|invalid/i.test(err.message)) {
+    if (err.status === 401) {
       localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(REFRESH_KEY);
       token = '';
+      refreshToken = '';
       showLogin();
     }
     $('last-updated').textContent = 'Refresh failed: ' + err.message;
@@ -472,7 +509,9 @@ $('admin-signin').onclick = async () => {
       body: JSON.stringify({ phone: $('admin-phone').value.trim(), pin: $('admin-pin').value.trim() }),
     });
     token = body.tokens.accessToken;
+    refreshToken = body.tokens.refreshToken || '';
     localStorage.setItem(TOKEN_KEY, token);
+    if (refreshToken) localStorage.setItem(REFRESH_KEY, refreshToken);
     $('ops-phone').textContent = `${body.user.phone} · admin`;
     showApp();
   } catch (err) { $('login-error').textContent = err.message; }
@@ -508,7 +547,7 @@ $('pin-save').onclick = async () => {
   } catch (e) { err.textContent = e.message; }
 };
 
-$('signout').onclick = () => { localStorage.removeItem(TOKEN_KEY); token = ''; clearInterval(refreshTimer); showLogin(); };
+$('signout').onclick = () => { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(REFRESH_KEY); token = ''; refreshToken = ''; clearInterval(refreshTimer); showLogin(); };
 document.querySelectorAll('[data-view]').forEach((el) => { el.onclick = () => setView(el.dataset.view); });
 
 if (token && apiBase) {
