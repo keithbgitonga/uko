@@ -194,17 +194,17 @@ export class DriverService implements OnModuleInit {
       .map((ride) => this.toOffer(driverId, ride));
   }
 
-  acceptOffer(driverId: string, offerId: string): DriverTrip {
-    if (!(this.online.get(driverId) ?? false)) throw new BadRequestException({ code: 'DRIVER_OFFLINE' });
-    if (this.currentTrip(driverId)) throw new BadRequestException({ code: 'TRIP_ALREADY_ACTIVE' });
-    const offer = this.offersFor(driverId).find((o) => o.id === offerId);
+  async acceptOffer(driverUserId: string, offerId: string): Promise<DriverTrip> {
+    if (!(this.online.get(driverUserId) ?? false)) throw new BadRequestException({ code: 'DRIVER_OFFLINE' });
+    if (this.currentTrip(driverUserId)) throw new BadRequestException({ code: 'TRIP_ALREADY_ACTIVE' });
+    const offer = this.offersFor(driverUserId).find((o) => o.id === offerId);
     if (!offer) throw new NotFoundException({ code: 'OFFER_NOT_FOUND' });
     const ride = this.booking.findRide(offer.rideId);
 
     const trip: DriverTrip = {
       id: `t_${randomUUID()}`,
       rideId: ride.id,
-      driverId,
+      driverId: driverUserId,
       riderName: offer.riderName,
       pickup: ride.pickup,
       dropoff: ride.dropoff,
@@ -217,14 +217,14 @@ export class DriverService implements OnModuleInit {
     };
 
     // Assign the driver to the rider's ride — this is the shared record.
-    this.booking.assignDriver(ride.id, this.driverProfile(driverId), trip.id, trip.pickupCode);
+    this.booking.assignDriver(ride.id, await this.driverProfile(driverUserId), trip.id, trip.pickupCode);
 
-    const trips = this.trips.get(driverId) ?? [];
+    const trips = this.trips.get(driverUserId) ?? [];
     trips.push(trip);
-    this.trips.set(driverId, trips);
+    this.trips.set(driverUserId, trips);
     this.persistence.persist('driver_trip', trip.id, trip);
     void this.notifications.send(
-      driverId,
+      driverUserId,
       'Trip accepted',
       `${ride.pickup.address} → ${ride.dropoff.address} · KES ${ride.fare}`,
       { tripId: trip.id, rideId: ride.id, type: 'TRIP_ACCEPTED' },
@@ -469,15 +469,36 @@ export class DriverService implements OnModuleInit {
     return { success: true };
   }
 
-  private driverProfile(driverId: string) {
+  /**
+   * Resolve the driver profile for a signed-in user. Driver state is keyed by the
+   * login user id, while profiles are stored by driverId, so look up by userId.
+   * Falls back to a neutral profile only when no admin-created driver exists.
+   */
+  private async driverProfile(driverUserId: string) {
+    const all = await this.persistence.load<any>('driver_profile');
+    const profile = Array.from(all.values()).find((d: any) => d.userId === driverUserId)
+      ?? Array.from(all.values()).find((d: any) => d.driverId === driverUserId);
+    if (profile) {
+      const phone = String(profile.phone ?? '');
+      return {
+        driverId: profile.driverId,
+        userId: profile.userId,
+        name: profile.name ?? 'Driver',
+        vehicle: profile.vehicle ?? 'Boda',
+        plate: profile.plate ?? '',
+        rating: profile.rating ?? 4.5,
+        etaMin: profile.etaMin ?? 2,
+        phoneMasked: phone ? `${phone.slice(0, 6)}****${phone.slice(-3)}` : '',
+      };
+    }
     return {
-      driverId,
-      name: 'Peter M.',
-      vehicle: 'Bajaj Boxer',
-      plate: 'KDA 123A',
-      rating: 4.9,
+      driverId: driverUserId,
+      name: 'Driver',
+      vehicle: 'Boda',
+      plate: '',
+      rating: 4.5,
       etaMin: 2,
-      phoneMasked: '+2547****001',
+      phoneMasked: '',
     };
   }
 }

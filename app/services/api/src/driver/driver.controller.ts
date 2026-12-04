@@ -34,7 +34,7 @@ export class DriverController {
   @Post('offers/:id/accept')
   async accept(@Headers('authorization') authHeader: string | undefined, @Param('id') id: string) {
     const user = (await this.requireUser(authHeader));
-    return { trip: this.driver.acceptOffer(user.id, id) };
+    return { trip: await this.driver.acceptOffer(user.id, id) };
   }
 
   @Post('offers/:id/reject')
