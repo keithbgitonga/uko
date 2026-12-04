@@ -1443,6 +1443,7 @@ class _BookingPageState extends State<BookingPage> {
   Timer? _searchDebounce;
   final _scroll = ScrollController();
   final MapController _mapController = MapController();
+  bool _mapPickMode = false;
   bool _locating = true;
   Quote? _quote;
   bool _busy = false;
@@ -1582,6 +1583,37 @@ class _BookingPageState extends State<BookingPage> {
         // map may not be ready yet; the route fit will handle it
       }
     });
+  }
+
+  /// Manual drop-off: the rider taps the map and that exact point becomes the destination.
+  Future<void> _setDropoffFromMap(LatLng point) async {
+    setState(() { _mapPickMode = false; _dropoffSuggestions = const []; });
+    final fallback = PlaceSuggestion(
+      id: 'manual-${point.latitude.toStringAsFixed(5)}-${point.longitude.toStringAsFixed(5)}',
+      name: 'Dropped pin',
+      address: '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}',
+      lat: point.latitude,
+      lng: point.longitude,
+    );
+    setState(() {
+      _dropoff.text = fallback.name;
+      _dropoffPlace = fallback;
+      _error = null;
+    });
+    try {
+      final place = await widget.api.reverseGeocode(point.latitude, point.longitude);
+      if (!mounted) return;
+      if (place != null) {
+        setState(() {
+          _dropoff.text = place.name;
+          _dropoffPlace = place;
+        });
+      }
+    } catch (_) {
+      // keep the pin label if reverse geocoding is unavailable
+    }
+    _focusMapOnPlace(_dropoffPlace ?? fallback);
+    unawaited(_refreshRoute());
   }
 
   /// Resolve free text to a place when the rider types without tapping a suggestion.
@@ -1739,6 +1771,7 @@ class _BookingPageState extends State<BookingPage> {
                       child: Stack(children: [
                         Positioned.fill(child: UkoMap(
                           mapController: _mapController,
+                          onMapTap: _mapPickMode ? _setDropoffFromMap : null,
                           pickup: _pickup.text,
                           dropoff: _dropoff.text,
                           pickupPoint: _pickupPlace == null ? null : LatLng(_pickupPlace!.lat, _pickupPlace!.lng),
@@ -1799,6 +1832,24 @@ class _BookingPageState extends State<BookingPage> {
                     onChanged: (value) => _onPlaceChanged(value, false),
                     decoration: const InputDecoration(labelText: 'Drop-off', prefixIcon: Icon(Icons.place_outlined)),
                   ),
+                  Row(children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const Key('pick_on_map'),
+                        onPressed: _busy ? null : () => setState(() { _mapPickMode = !_mapPickMode; _error = null; }),
+                        icon: Icon(_mapPickMode ? Icons.close : Icons.push_pin_outlined, size: 18),
+                        label: Text(_mapPickMode ? 'Cancel pin' : 'Pick on map'),
+                      ),
+                    ),
+                  ]),
+                  if (_mapPickMode)
+                    Container(
+                      margin: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(color: const Color(0xFFE9F7F4), borderRadius: BorderRadius.circular(10)),
+                      child: const Text('Tap anywhere on the map to set your drop-off point.',
+                          style: TextStyle(fontSize: 12, color: Color(0xFF0C8C86), fontWeight: FontWeight.w600)),
+                    ),
                   if (_dropoffSuggestions.isNotEmpty)
                     _PlaceSuggestions(places: _dropoffSuggestions, onSelected: (place) => _selectPlace(place, false)),
                   if (_dropoffPlace != null) ...[
@@ -4364,8 +4415,10 @@ const _ukoDropoff = LatLng(-1.0408, 37.0910);
 /// Real Google map when built with `--dart-define=UKO_REAL_MAPS=true` and a
 /// Maps API key configured; otherwise falls back to the offline stylised map.
 class UkoMap extends StatefulWidget {
-  const UkoMap({super.key, this.hero = false, this.pickup, this.dropoff, this.driverAssigned = false, this.pickupPoint, this.dropoffPoint, this.driverPoint, this.routePoints, this.mapController});
+  const UkoMap({super.key, this.hero = false, this.pickup, this.dropoff, this.driverAssigned = false, this.pickupPoint, this.dropoffPoint, this.driverPoint, this.routePoints, this.mapController, this.onMapTap});
   final MapController? mapController;
+  /// Called when the rider taps the map (used for manual drop-off picking).
+  final void Function(LatLng)? onMapTap;
   final bool hero;
   final String? pickup;
   final String? dropoff;
@@ -4446,6 +4499,9 @@ class _UkoMapState extends State<UkoMap> {
         options: MapOptions(
           initialCenter: LatLng((start.latitude + end.latitude) / 2, (start.longitude + end.longitude) / 2),
           initialZoom: 12.5,
+          onTap: widget.onMapTap == null
+              ? null
+              : (tapPosition, latLng) => widget.onMapTap!(latLng),
           initialCameraFit: CameraFit.bounds(
             bounds: LatLngBounds.fromPoints([...?routePoints, start, end, if (driverPoint != null) driverPoint]),
             padding: const EdgeInsets.all(28),

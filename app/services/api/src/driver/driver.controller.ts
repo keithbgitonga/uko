@@ -54,6 +54,8 @@ export class DriverController {
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
       throw new BadRequestException({ code: 'INVALID_LOCATION' });
     }
+    // Record the GPS trail for the accurate, estimate-capped final fare.
+    this.driver.recordBreadcrumb(user.id, lat, lng);
     return { location: this.locations.set(user.id, lat, lng) };
   }
 

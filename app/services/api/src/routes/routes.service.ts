@@ -43,14 +43,19 @@ export class RoutesService {
     const base = (this.config.get<string>('routing.osrmUrl') ?? '').replace(/\/$/, '');
     const userAgent = this.config.get<string>('routing.userAgent') ?? 'Uko/0.1';
     const coords = `${pickupLng},${pickupLat};${dropoffLng},${dropoffLat}`;
-    const url = `${base}/${coords}?overview=full&geometries=geojson&alternatives=false&steps=true`;
+    const url = `${base}/${coords}?overview=full&geometries=geojson&alternatives=true&steps=true`;
     const response = await fetch(url, {
       headers: { 'user-agent': userAgent, accept: 'application/json' },
       signal: AbortSignal.timeout(5_000),
     });
     if (!response.ok) throw new Error(`osrm_http_${response.status}`);
     const body: any = await response.json();
-    const best = body?.routes?.[0];
+    // OSRM returns alternatives sorted by duration; pick the SHORTEST distance so the
+    // price estimate reflects the cheapest sensible route for the rider.
+    const candidates: any[] = Array.isArray(body?.routes) ? body.routes : [];
+    const best = candidates.length
+      ? candidates.reduce((a, b) => ((b?.distance ?? Infinity) < (a?.distance ?? Infinity) ? b : a))
+      : undefined;
     const coordsOut: number[][] | undefined = best?.geometry?.coordinates;
     if (body?.code !== 'Ok' || !Array.isArray(coordsOut) || coordsOut.length < 2) {
       throw new Error('osrm_no_route');

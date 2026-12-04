@@ -80,6 +80,15 @@ const BODA_BASE_FARE = 50;
 const PER_KM = 25;
 const PER_MINUTE = 3;
 const MINIMUM_FARE = 80;
+
+/** Shared tariff so the final fare uses exactly the same rates as the estimate. */
+export function computeFare(distanceKm: number, durationMin: number): number {
+  const distanceFare = Math.round(distanceKm * PER_KM);
+  const timeFare = Math.round(durationMin * PER_MINUTE);
+  return Math.max(MINIMUM_FARE, BODA_BASE_FARE + distanceFare + timeFare);
+}
+
+export { MINIMUM_FARE };
 const AVG_SPEED_KMH = 22;
 const PENDING_WINDOW_MS = 10 * 60 * 1000;
 
@@ -206,7 +215,11 @@ export class BookingService implements OnModuleInit {
   }
 
   /** Called by DriverService as the driver moves through the trip. */
-  updateRideForDriver(rideId: string, driverState: 'ARRIVED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'): Ride {
+  updateRideForDriver(
+    rideId: string,
+    driverState: 'ARRIVED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED',
+    finalFare?: number,
+  ): Ride {
     const ride = this.findRide(rideId);
     const map: Record<string, RideState> = {
       ARRIVED: 'ARRIVED',
@@ -215,7 +228,13 @@ export class BookingService implements OnModuleInit {
       CANCELLED: 'CANCELLED',
     };
     ride.state = map[driverState];
-    ride.events.push({ at: new Date().toISOString(), state: ride.state });
+    // The final charge is the accurate trip fare, capped at the estimate — never more.
+    if (driverState === 'COMPLETED' && Number.isFinite(finalFare) && (finalFare as number) > 0) {
+      ride.fare = Math.round(finalFare as number);
+      ride.events.push({ at: new Date().toISOString(), state: 'COMPLETED', note: `Final fare KES ${ride.fare}` });
+    } else {
+      ride.events.push({ at: new Date().toISOString(), state: ride.state });
+    }
     this.persistence.persist('booking_ride', ride.id, ride);
     const copy: Record<string, { title: string; body: string }> = {
       ARRIVED: { title: 'Your Boda has arrived', body: 'Meet your driver at the pickup point.' },

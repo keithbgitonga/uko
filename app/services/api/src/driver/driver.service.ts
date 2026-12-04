@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { randomInt, randomUUID, scryptSync, timingSafeEqual, randomBytes } from 'node:crypto';
-import { BookingService, Ride, Stop } from '../booking/booking.service';
+import { BookingService, Ride, Stop, computeFare, MINIMUM_FARE } from '../booking/booking.service';
 import { ConfigService } from '@nestjs/config';
 import { DocumentsService } from '../documents/documents.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -56,6 +56,7 @@ export class DriverService implements OnModuleInit {
   private rejected = new Map<string, Set<string>>();
   private trips = new Map<string, DriverTrip[]>();
   private shifts = new Map<string, DriverShift>();
+  private breadcrumbs = new Map<string, { lat: number; lng: number; at: number }[]>();
 
   constructor(
     private readonly booking: BookingService,
@@ -265,6 +266,15 @@ export class DriverService implements OnModuleInit {
     return { trips: trips.length, gross, commission, net: gross - commission };
   }
 
+  /** Record a GPS breadcrumb while the driver is on an active trip (final-fare accuracy). */
+  recordBreadcrumb(driverId: string, lat: number, lng: number): void {
+    const trip = this.currentTrip(driverId);
+    if (trip?.state !== 'IN_PROGRESS') return;
+    const trail = this.breadcrumbs.get(driverId) ?? [];
+    if (trail.length < 5000) trail.push({ lat, lng, at: Date.now() });
+    this.breadcrumbs.set(driverId, trail);
+  }
+
   currentTrip(driverId: string): DriverTrip | null {
     const trips = this.trips.get(driverId) ?? [];
     return [...trips].reverse().find((t) => t.state !== 'COMPLETED' && t.state !== 'CANCELLED') ?? null;
@@ -308,8 +318,11 @@ export class DriverService implements OnModuleInit {
       this.booking.updateRideForDriver(trip.rideId, 'IN_PROGRESS');
     } else if (action === 'complete' && trip.state === 'IN_PROGRESS') {
       trip.state = 'COMPLETED';
-      trip.events.push({ at: new Date().toISOString(), state: 'COMPLETED', note: 'Trip completed' });
-      this.booking.updateRideForDriver(trip.rideId, 'COMPLETED');
+      const finalFare = this.settleFare(driverId, trip);
+      trip.fare = finalFare;
+      trip.events.push({ at: new Date().toISOString(), state: 'COMPLETED', note: `Trip completed · final fare KES ${finalFare}` });
+      this.breadcrumbs.delete(driverId);
+      this.booking.updateRideForDriver(trip.rideId, 'COMPLETED', finalFare);
     } else {
       throw new BadRequestException({ code: 'INVALID_TRIP_TRANSITION', message: `Cannot ${action} from ${trip.state}` });
     }
@@ -323,6 +336,32 @@ export class DriverService implements OnModuleInit {
     const message = messages[action.toUpperCase() === 'ARRIVED' ? 'ARRIVED' : action === 'start' ? 'IN_PROGRESS' : 'COMPLETED'];
     if (message) void this.notifications.send(driverId, message.title, message.body, { tripId: trip.id, type: action });
     return trip;
+  }
+
+  /**
+   * Accurate final fare from the driver's actual GPS breadcrumbs, capped at the
+   * quoted estimate so the rider never pays more than the price they accepted.
+   */
+  private settleFare(driverId: string, trip: DriverTrip): number {
+    const estimate = trip.fare;
+    try {
+      const trail = this.breadcrumbs.get(driverId) ?? [];
+      const startEvent = trip.events.find((e) => e.state === 'IN_PROGRESS');
+      if (trail.length < 2 || !startEvent) return estimate;
+      let km = haversineKm(trip.pickup, { lat: trail[0].lat, lng: trail[0].lng });
+      for (let i = 1; i < trail.length; i++) {
+        km += haversineKm(
+          { lat: trail[i - 1].lat, lng: trail[i - 1].lng },
+          { lat: trail[i].lat, lng: trail[i].lng },
+        );
+      }
+      km += haversineKm({ lat: trail[trail.length - 1].lat, lng: trail[trail.length - 1].lng }, trip.dropoff);
+      const minutes = Math.max(1, Math.round((Date.now() - new Date(startEvent.at).getTime()) / 60000));
+      const actual = computeFare(km, minutes);
+      return Math.max(MINIMUM_FARE, Math.min(estimate, Math.round(actual)));
+    } catch {
+      return estimate;
+    }
   }
 
   private toOffer(driverId: string, ride: Ride): DriverOffer {
@@ -531,7 +570,7 @@ function nairobiDate(iso: string): string {
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
-function haversineKm(a: Stop, b: Stop): number {
+function haversineKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const R = 6371;
   const dLat = ((b.lat - a.lat) * Math.PI) / 180;
   const dLng = ((b.lng - a.lng) * Math.PI) / 180;
