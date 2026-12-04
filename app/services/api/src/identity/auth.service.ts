@@ -208,6 +208,28 @@ export class AuthService {
     return this.issueTokens(user.id);
   }
 
+  /** Resolve many users by phone at once (for admin listings). */
+  async findUsersByPhones(phones: string[]): Promise<Map<string, DevUser>> {
+    const map = new Map<string, DevUser>();
+    const unique = [...new Set(phones.filter(Boolean))];
+    if (!unique.length) return map;
+    if (!this.usePostgres) {
+      for (const phone of unique) {
+        const user = this.memoryUsersByPhone.get(phone);
+        if (user) map.set(phone, user);
+      }
+      return map;
+    }
+    const result = await this.db.pool.query(
+      'SELECT id, phone, name, created_at FROM users WHERE phone = any($1)',
+      [unique],
+    );
+    for (const row of result.rows) {
+      map.set(row.phone, { id: row.id, phone: row.phone, name: row.name, createdAt: row.created_at.toISOString() });
+    }
+    return map;
+  }
+
   /** Resolve a user row by phone (postgres store) or memory. */
   async findUserByPhone(phone: string): Promise<DevUser | null> {
     if (!this.usePostgres) return this.memoryUsersByPhone.get(phone) ?? null;

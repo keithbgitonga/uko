@@ -218,9 +218,27 @@ export class AccountsService {
 
   async list(): Promise<Array<Omit<RiderAccount, 'pinHash'> & { hasPin: boolean }>> {
     const all = await this.persistence.load<RiderAccount>('rider_account');
-    return Array.from(all.values())
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map(({ pinHash, ...a }) => ({ ...a, hasPin: !!pinHash }));
+    const accounts = Array.from(all.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    // Show the name the rider actually entered: prefer the login user's current name
+    // over the account snapshot (which may predate the rider adding their name).
+    const users = await this.auth.findUsersByPhones(accounts.map((a) => a.phone));
+    const out: Array<Omit<RiderAccount, 'pinHash'> & { hasPin: boolean }> = [];
+    for (const account of accounts) {
+      const user = users.get(account.phone);
+      const realName = user?.name?.trim();
+      const entry: Omit<RiderAccount, 'pinHash'> & { hasPin: boolean } = {
+        ...account,
+        name: realName && realName !== account.name ? realName : account.name,
+        hasPin: !!account.pinHash,
+      };
+      // Keep the stored snapshot in sync so the name survives restarts.
+      if (realName && realName !== account.name) {
+        const updated = { ...account, name: realName };
+        await this.persistence.persist('rider_account', account.id, updated);
+      }
+      out.push(entry);
+    }
+    return out;
   }
 
   async setStatus(accountId: string, status: 'active' | 'suspended'): Promise<RiderAccount> {

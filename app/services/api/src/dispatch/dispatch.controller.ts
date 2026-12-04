@@ -186,12 +186,15 @@ export class DispatchController {
       entry.rides += 1;
       rideCounts.set(ride.riderId, entry);
     }
+    const bookingUsers = await this.auth.findUsersByPhones(
+      [...rideCounts.values()].map((info) => info.phone),
+    );
     for (const [userId, info] of rideCounts.entries()) {
       if (known.has(userId)) continue;
       accounts.push({
         id: `ra_ride_${userId}`,
         userId,
-        name: `Rider ${info.phone.slice(-4)}`,
+        name: bookingUsers.get(info.phone)?.name?.trim() || `Rider ${info.phone.slice(-4)}`,
         phone: info.phone,
         status: 'active',
         createdAt: new Date().toISOString(),
