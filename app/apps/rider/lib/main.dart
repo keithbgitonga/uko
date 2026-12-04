@@ -2037,6 +2037,7 @@ class _FindingDriverPageState extends State<FindingDriverPage> {
   DriverLocation? _driverLocation;
   RouteResult? _route;
   int? _driverEtaMin;
+  double? _driverDistanceKm;
   DateTime? _lastEtaUpdate;
   Payment? _payment;
   String? _error;
@@ -2119,7 +2120,10 @@ class _FindingDriverPageState extends State<FindingDriverPage> {
         dropoffLat: lat, dropoffLng: lng,
       );
       if (!mounted) return;
-      setState(() => _driverEtaMin = route.durationMin);
+      setState(() {
+        _driverEtaMin = route.durationMin;
+        _driverDistanceKm = route.distanceKm;
+      });
     } catch (_) {}
   }
 
@@ -2427,6 +2431,11 @@ class _FindingDriverPageState extends State<FindingDriverPage> {
                             ride.state == 'IN_PROGRESS' ? '$_driverEtaMin min to destination' : 'Driver $_driverEtaMin min away',
                             key: const Key('driver_eta'),
                             style: const TextStyle(color: Color(0xFF08222B), fontWeight: FontWeight.w800),
+                          ),
+                        if (_driverDistanceKm != null && ride.state != 'COMPLETED' && ride.state != 'CANCELLED')
+                          Text(
+                            '${_driverDistanceKm!.toStringAsFixed(1)} km ${ride.state == 'IN_PROGRESS' ? 'remaining' : 'to reach you'}',
+                            style: const TextStyle(fontSize: 12, color: Color(0xFF5C7077)),
                           ),
                         if (ride.pickupCode != null) ...[
                           const Divider(height: 24),
@@ -3479,6 +3488,8 @@ class HomeScreen extends StatelessWidget {
                         onSelected: (value) async {
                           if (value == 'signout') {
                             onSignOut();
+                          } else if (value == 'history') {
+                            _open(context, RideHistoryPage(api: api));
                           } else if (value == 'change-pin') {
                             final newPin = await showDialog<String>(
                               context: context,
@@ -3495,6 +3506,7 @@ class HomeScreen extends StatelessWidget {
                           }
                         },
                         itemBuilder: (_) => const [
+                          PopupMenuItem(value: 'history', child: Text('Your rides')),
                           PopupMenuItem(value: 'change-pin', child: Text('Change PIN')),
                           PopupMenuItem(value: 'report', child: Text('Report a problem')),
                           PopupMenuItem(value: 'signout', child: Text('Sign out')),
@@ -4882,4 +4894,156 @@ class _ChangePinDialogState extends State<_ChangePinDialog> {
       ],
     );
   }
+}
+
+
+/// Ride history: past and current rides with a simple receipt per trip.
+class RideHistoryPage extends StatefulWidget {
+  const RideHistoryPage({super.key, required this.api});
+  final ApiClient api;
+  @override
+  State<RideHistoryPage> createState() => _RideHistoryPageState();
+}
+
+class _RideHistoryPageState extends State<RideHistoryPage> {
+  List<Ride> _rides = [];
+  bool _loading = true;
+  String? _error;
+  String? _expandedId;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final rides = await widget.api.rides();
+      if (!mounted) return;
+      setState(() { _rides = rides; _loading = false; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { _error = 'Could not load your rides. Pull down to retry.'; _loading = false; });
+    }
+  }
+
+  String _when(DateTime? t0) {
+    final t = t0?.toLocal();
+    if (t == null) return '';
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return '${t.day} ${months[t.month - 1]}, ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  }
+
+  Color _stateColor(String state) {
+    switch (state) {
+      case 'COMPLETED': return const Color(0xFF0C8C86);
+      case 'CANCELLED': return const Color(0xFFB3261E);
+      default: return const Color(0xFFB26A00);
+    }
+  }
+
+  String _stateLabel(String state) {
+    switch (state) {
+      case 'SEARCHING': return 'Finding driver';
+      case 'ASSIGNED': return 'Driver on the way';
+      case 'ARRIVED': return 'Driver arrived';
+      case 'IN_PROGRESS': return 'On trip';
+      case 'COMPLETED': return 'Completed';
+      case 'CANCELLED': return 'Cancelled';
+      default: return state;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Your rides'),
+        actions: [IconButton(onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh))],
+      ),
+      body: SafeArea(
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : RefreshIndicator(
+                onRefresh: _load,
+                child: _error != null
+                    ? ListView(children: [
+                        const SizedBox(height: 120),
+                        Center(child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFB3261E)))),
+                      ])
+                    : _rides.isEmpty
+                    ? ListView(children: const [
+                        SizedBox(height: 120),
+                        Center(child: Text('No rides yet. Book a Boda to get started.', style: TextStyle(color: Color(0xFF5C7077)))),
+                      ])
+                    : ListView.separated(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: _rides.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final ride = _rides[index];
+                          final expanded = _expandedId == ride.id;
+                          return Container(
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: const Color(0xFFDCE7E6)),
+                            ),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () => setState(() => _expandedId = expanded ? null : ride.id),
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Row(children: [
+                                    Expanded(
+                                      child: Text(_when(ride.createdAt), style: const TextStyle(fontWeight: FontWeight.w700)),
+                                    ),
+                                    Text('KES ${ride.fare}', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF08222B))),
+                                  ]),
+                                  const SizedBox(height: 4),
+                                  Row(children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                      decoration: BoxDecoration(color: _stateColor(ride.state).withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+                                      child: Text(_stateLabel(ride.state), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: _stateColor(ride.state))),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(ride.paymentMethod.toUpperCase(), style: const TextStyle(fontSize: 11, color: Color(0xFF8A9DA2))),
+                                  ]),
+                                  const SizedBox(height: 8),
+                                  Text('${ride.pickupAddress} → ${ride.dropoffAddress}',
+                                      maxLines: 2, overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 12, color: Color(0xFF5C7077))),
+                                  if (expanded) ...[
+                                    const Divider(height: 20),
+                                    _receiptRow('Fare', 'KES ${ride.fare}'),
+                                    _receiptRow('Payment', ride.paymentMethod.toUpperCase()),
+                                    _receiptRow('Status', _stateLabel(ride.state)),
+                                    if (ride.driver != null) ...[
+                                      _receiptRow('Driver', ride.driver!.name),
+                                      _receiptRow('Vehicle', '${ride.driver!.vehicle} · ${ride.driver!.plate}'),
+                                    ],
+                                    if (ride.pickupCode != null && ride.state == 'COMPLETED')
+                                      _receiptRow('Pickup code', ride.pickupCode!),
+                                  ],
+                                ]),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+      ),
+    );
+  }
+
+  Widget _receiptRow(String label, String value) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Row(children: [
+      SizedBox(width: 110, child: Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF8A9DA2)))),
+      Expanded(child: Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+    ]),
+  );
 }

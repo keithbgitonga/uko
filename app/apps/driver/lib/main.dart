@@ -1091,6 +1091,8 @@ class _TripPageState extends State<TripPage> {
   int? _etaMin;
   Timer? _etaTimer;
   Timer? _statusTimer;
+  LatLng? _myPosition;
+  StreamSubscription<Position>? _posSub;
   bool _busy = false;
   bool _cancelNotified = false;
   String? _error;
@@ -1102,12 +1104,19 @@ class _TripPageState extends State<TripPage> {
     _updateEta();
     _etaTimer = Timer.periodic(const Duration(seconds: 15), (_) => _updateEta());
     _statusTimer = Timer.periodic(const Duration(seconds: 3), (_) => _watchRideCancellation());
+    _posSub = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 12),
+    ).listen((pos) {
+      if (!mounted) return;
+      setState(() => _myPosition = LatLng(pos.latitude, pos.longitude));
+    });
   }
 
   @override
   void dispose() {
     _etaTimer?.cancel();
     _statusTimer?.cancel();
+    _posSub?.cancel();
     super.dispose();
   }
 
@@ -1356,6 +1365,7 @@ class _TripPageState extends State<TripPage> {
                     width: double.infinity,
                     child: Stack(children: [
                       Positioned.fill(child: UkoMap(
+                        myPoint: _myPosition,
                         pickup: _trip.pickupAddress,
                         dropoff: _trip.dropoffAddress,
                         pickupPoint: _trip.pickupLat == null ? null : LatLng(_trip.pickupLat!, _trip.pickupLng!),
@@ -1371,6 +1381,7 @@ class _TripPageState extends State<TripPage> {
                           icon: const Icon(Icons.fullscreen, size: 20),
                           onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                             builder: (_) => RouteMapPage(
+                              initialMyPoint: _myPosition,
                               pickupAddress: _trip.pickupAddress,
                               dropoffAddress: _trip.dropoffAddress,
                               pickupPoint: _trip.pickupLat == null ? const LatLng(-1.2841, 36.8233) : LatLng(_trip.pickupLat!, _trip.pickupLng!),
@@ -2065,13 +2076,15 @@ const _ukoDropoff = LatLng(-1.0408, 37.0910);
 /// Real Google map when built with `--dart-define=UKO_REAL_MAPS=true` and a
 /// Maps API key configured; otherwise falls back to the offline stylised map.
 class UkoMap extends StatefulWidget {
-  const UkoMap({super.key, this.hero = false, this.pickup, this.dropoff, this.pickupPoint, this.dropoffPoint, this.routePoints});
+  const UkoMap({super.key, this.hero = false, this.pickup, this.dropoff, this.pickupPoint, this.dropoffPoint, this.routePoints, this.myPoint});
   final bool hero;
   final String? pickup;
   final String? dropoff;
   final LatLng? pickupPoint;
   final LatLng? dropoffPoint;
   final List<LatLng>? routePoints;
+
+  final LatLng? myPoint;
 
   @override
   State<UkoMap> createState() => _UkoMapState();
@@ -2157,6 +2170,11 @@ class _UkoMapState extends State<UkoMap> {
             MarkerLayer(markers: [
               Marker(point: start, width: 44, height: 44, child: const Icon(Icons.trip_origin, color: Color(0xFF0C8C86), size: 30)),
               Marker(point: end, width: 44, height: 44, child: const Icon(Icons.location_on, color: Color(0xFFB3261E), size: 34)),
+              if (widget.myPoint != null)
+                Marker(point: widget.myPoint!, width: 50, height: 50, child: Container(
+                  decoration: BoxDecoration(color: const Color(0xFF08222B), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
+                  child: const Icon(Icons.two_wheeler, color: Colors.white, size: 24),
+                )),
             ]),
           RichAttributionWidget(attributions: [TextSourceAttribution('OpenStreetMap contributors')]),
         ],
@@ -2189,12 +2207,13 @@ class _UkoMapState extends State<UkoMap> {
 
 
 class RouteMapPage extends StatefulWidget {
-  const RouteMapPage({super.key, required this.pickupAddress, required this.dropoffAddress, required this.pickupPoint, required this.dropoffPoint, this.route});
+  const RouteMapPage({super.key, required this.pickupAddress, required this.dropoffAddress, required this.pickupPoint, required this.dropoffPoint, this.route, this.initialMyPoint});
   final String pickupAddress;
   final String dropoffAddress;
   final LatLng pickupPoint;
   final LatLng dropoffPoint;
   final RouteResult? route;
+  final LatLng? initialMyPoint;
   @override
   State<RouteMapPage> createState() => _RouteMapPageState();
 }
@@ -2202,6 +2221,27 @@ class RouteMapPage extends StatefulWidget {
 class _RouteMapPageState extends State<RouteMapPage> {
   final MapController _map = MapController();
   static const _zoom = 13.5;
+  LatLng? _myPosition;
+  StreamSubscription<Position>? _posSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _myPosition = widget.initialMyPoint;
+    _posSub = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 15),
+    ).listen((pos) {
+      if (!mounted) return;
+      final next = LatLng(pos.latitude, pos.longitude);
+      setState(() => _myPosition = next);
+    });
+  }
+
+  @override
+  void dispose() {
+    _posSub?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2227,6 +2267,11 @@ class _RouteMapPageState extends State<RouteMapPage> {
             MarkerLayer(markers: [
               Marker(point: start, width: 46, height: 46, child: const Icon(Icons.trip_origin, color: Color(0xFF0C8C86), size: 32)),
               Marker(point: end, width: 46, height: 46, child: const Icon(Icons.location_on, color: Color(0xFFB3261E), size: 36)),
+              if (_myPosition != null)
+                Marker(point: _myPosition!, width: 50, height: 50, child: Container(
+                  decoration: BoxDecoration(color: const Color(0xFF08222B), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
+                  child: const Icon(Icons.two_wheeler, color: Colors.white, size: 24),
+                )),
             ]),
             RichAttributionWidget(attributions: [TextSourceAttribution('OpenStreetMap contributors')]),
           ],
